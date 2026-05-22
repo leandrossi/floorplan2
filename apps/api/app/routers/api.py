@@ -1,6 +1,6 @@
 from fastapi import APIRouter
 
-from app.routers import events, planner_runs, projects, proposals, reviews, risk, uploads
+from app.routers import events, planner_runs, pricing, projects, proposals, reviews, risk, uploads
 
 api_router = APIRouter(prefix="/api")
 api_router.include_router(projects.router)
@@ -9,4 +9,5 @@ api_router.include_router(planner_runs.router)
 api_router.include_router(reviews.router)
 api_router.include_router(risk.router)
 api_router.include_router(proposals.router)
+api_router.include_router(pricing.router)
 api_router.include_router(events.router)

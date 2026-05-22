@@ -153,15 +153,22 @@ def fake_orchestrator() -> PlannerOrchestrator:
         security_level,
         progress_cb=None,
     ) -> ProposalBuildResult:
-        totals = {"min": 2, "optimal": 4, "max": 6}
-        total = totals[security_level]
-        devices = [{"type": "sensor", "label": f"Sensor {idx + 1}"} for idx in range(total)]
+        counts = {
+            "min": {"panel": 1, "keyboard": 1},
+            "optimal": {"panel": 1, "keyboard": 1, "magnetic": 2},
+            "max": {"panel": 1, "keyboard": 1, "magnetic": 2, "pir": 2},
+        }[security_level]
+        devices = [
+            {"type": device_type, "label": f"{device_type} {idx + 1}"}
+            for device_type, quantity in counts.items()
+            for idx in range(quantity)
+        ]
         return ProposalBuildResult(
             security_level=security_level,
             devices=devices,
             overlay_path=f"{workspace.proposal_dir}/{security_level}_overlay.png",
-            counts_by_type={"sensor": total},
-            proposal_summary=f"{security_level} package with {total} devices.",
+            counts_by_type=counts,
+            proposal_summary=f"{security_level} package with {len(devices)} devices.",
             proposal_path=f"{workspace.proposal_dir}/{security_level}_proposal.json",
             report_path=f"{workspace.proposal_dir}/{security_level}_report.json",
             grid_h=10,

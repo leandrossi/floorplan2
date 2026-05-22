@@ -29,6 +29,8 @@ class Settings(BaseSettings):
     app_workspaces_root: str | None = Field(default=None, alias="APP_WORKSPACES_ROOT")
     pipeline_version: str = Field(default="mvp", alias="PIPELINE_VERSION")
     planner_version: str = Field(default="mvp", alias="PLANNER_VERSION")
+    default_currency: str = Field(default="EUR", alias="DEFAULT_CURRENCY")
+    kit_price_snapshot_ttl_hours: int = Field(default=24, alias="KIT_PRICE_SNAPSHOT_TTL_HOURS")
 
     @property
     def cors_origin_list(self) -> list[str]:

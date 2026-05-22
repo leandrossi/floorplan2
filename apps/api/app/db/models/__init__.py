@@ -1,8 +1,10 @@
 from app.db.base import Base
 from app.db.models.artifact import Artifact
+from app.db.models.catalog import PriceCatalogItem, Product
 from app.db.models.customers import Customer
 from app.db.models.events import Event
 from app.db.models.floorplan_upload import FloorplanUpload
+from app.db.models.pricing import KitLineItem, KitPriceSnapshot
 from app.db.models.planner_run import PlannerRun
 from app.db.models.proposal import Proposal
 from app.db.models.properties import Property
@@ -16,10 +18,14 @@ __all__ = [
     "Customer",
     "Event",
     "FloorplanUpload",
+    "KitLineItem",
+    "KitPriceSnapshot",
     "PlannerRun",
+    "PriceCatalogItem",
     "Proposal",
     "Property",
     "Project",
+    "Product",
     "Review",
     "User",
 ]
