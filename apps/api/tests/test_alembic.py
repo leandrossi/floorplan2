@@ -12,9 +12,12 @@ def test_alembic_metadata_and_revision_chain() -> None:
         "properties",
         "projects",
         "events",
+        "floorplan_uploads",
+        "planner_runs",
+        "artifacts",
     }
 
     config = Config("alembic.ini")
     script = ScriptDirectory.from_config(config)
     head = script.get_current_head()
-    assert head == "20260522_0001"
+    assert head == "20260522_0002"

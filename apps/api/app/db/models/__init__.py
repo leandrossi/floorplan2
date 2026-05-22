@@ -1,14 +1,20 @@
 from app.db.base import Base
+from app.db.models.artifact import Artifact
 from app.db.models.customers import Customer
 from app.db.models.events import Event
+from app.db.models.floorplan_upload import FloorplanUpload
+from app.db.models.planner_run import PlannerRun
 from app.db.models.properties import Property
 from app.db.models.projects import Project
 from app.db.models.users import User
 
 __all__ = [
+    "Artifact",
     "Base",
     "Customer",
     "Event",
+    "FloorplanUpload",
+    "PlannerRun",
     "Property",
     "Project",
     "User",

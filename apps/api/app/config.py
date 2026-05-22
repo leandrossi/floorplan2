@@ -22,6 +22,13 @@ class Settings(BaseSettings):
         default="http://localhost:3000,http://127.0.0.1:3000",
         alias="CORS_ORIGINS",
     )
+    local_storage_root: str = Field(
+        default="storage",
+        alias="LOCAL_STORAGE_ROOT",
+    )
+    app_workspaces_root: str | None = Field(default=None, alias="APP_WORKSPACES_ROOT")
+    pipeline_version: str = Field(default="mvp", alias="PIPELINE_VERSION")
+    planner_version: str = Field(default="mvp", alias="PLANNER_VERSION")
 
     @property
     def cors_origin_list(self) -> list[str]:

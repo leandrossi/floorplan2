@@ -53,13 +53,37 @@ alembic downgrade -1
 
 Alembic reads `DATABASE_URL` from the environment via `app.config`.
 
+## Phase 3 API (current branch)
+
+Product workflow endpoints (prefix `/api`):
+
+- `POST /api/projects` — create project
+- `GET /api/projects/{project_id}` — resume state
+- `PATCH /api/projects/{project_id}/qualification` — save qualification
+- `POST /api/projects/{project_id}/floorplan-uploads` — multipart upload
+- `POST /api/projects/{project_id}/planner-runs` — start processing (sync in dev)
+- `GET /api/planner-runs/{planner_run_id}` — poll run status
+- `POST /api/events` — funnel analytics
+
+Env (in addition to Phase 1):
+
+```bash
+export LOCAL_STORAGE_ROOT=storage
+export APP_WORKSPACES_ROOT=/path/to/workspaces   # optional, for real planner runs
+```
+
+Run migration after Phase 1:
+
+```bash
+alembic upgrade head
+```
+
 ## Scope
 
-Phase 1 includes only:
+Phase 1–3 on this branch:
 
-- FastAPI skeleton and `/health`
-- Settings, SQLAlchemy base/session
-- Foundational models: `users`, `customers`, `properties`, `projects`, `events`
-- Alembic and first migration
+- Phase 1: health, foundational DB models, Alembic
+- Phase 2: `packages/planner` wrappers (Streamlit MVP untouched)
+- Phase 3: project/upload/planner-run APIs, local storage, artifact persistence
 
-Streamlit MVP and planner code are unchanged.
+Streamlit MVP and planner algorithms are unchanged.

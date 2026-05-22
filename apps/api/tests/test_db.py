@@ -7,7 +7,16 @@ from app.db.session import get_engine, get_session_factory
 
 def test_metadata_contains_foundational_tables() -> None:
     table_names = set(Base.metadata.tables.keys())
-    assert table_names == {"users", "customers", "properties", "projects", "events"}
+    assert table_names == {
+        "users",
+        "customers",
+        "properties",
+        "projects",
+        "events",
+        "floorplan_uploads",
+        "planner_runs",
+        "artifacts",
+    }
 
 
 def test_session_factory_from_test_database_url(monkeypatch) -> None:
