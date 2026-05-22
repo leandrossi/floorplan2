@@ -7,12 +7,21 @@ from app.config import get_settings
 from app.db.base import Base
 from app.db.models import (  # noqa: F401
     Artifact,
+    CheckoutSession,
     Customer,
+    Email,
     Event,
     FloorplanUpload,
+    KitLineItem,
+    KitPriceSnapshot,
+    Order,
     PlannerRun,
+    PriceCatalogItem,
     Property,
     Project,
+    Proposal,
+    Product,
+    Review,
     User,
 )
 

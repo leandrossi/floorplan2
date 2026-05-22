@@ -2,10 +2,13 @@ from sqlalchemy.orm import Session
 
 from app.db.base import Base
 from app.db.models import (
+    CheckoutSession,
     Customer,
+    Email,
     Event,
     KitLineItem,
     KitPriceSnapshot,
+    Order,
     PriceCatalogItem,
     Product,
     Property,
@@ -34,6 +37,9 @@ def test_metadata_contains_foundational_tables() -> None:
         "price_catalog_items",
         "kit_price_snapshots",
         "kit_line_items",
+        "checkout_sessions",
+        "orders",
+        "emails",
     }
 
 
@@ -66,5 +72,8 @@ def test_session_factory_from_test_database_url(monkeypatch) -> None:
         assert PriceCatalogItem.__tablename__ in Base.metadata.tables
         assert KitPriceSnapshot.__tablename__ in Base.metadata.tables
         assert KitLineItem.__tablename__ in Base.metadata.tables
+        assert CheckoutSession.__tablename__ in Base.metadata.tables
+        assert Order.__tablename__ in Base.metadata.tables
+        assert Email.__tablename__ in Base.metadata.tables
     finally:
         session.close()

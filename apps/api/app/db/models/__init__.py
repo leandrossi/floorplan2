@@ -1,6 +1,7 @@
 from app.db.base import Base
 from app.db.models.artifact import Artifact
 from app.db.models.catalog import PriceCatalogItem, Product
+from app.db.models.checkout import CheckoutSession, Email, Order
 from app.db.models.customers import Customer
 from app.db.models.events import Event
 from app.db.models.floorplan_upload import FloorplanUpload
@@ -15,11 +16,14 @@ from app.db.models.users import User
 __all__ = [
     "Artifact",
     "Base",
+    "CheckoutSession",
     "Customer",
+    "Email",
     "Event",
     "FloorplanUpload",
     "KitLineItem",
     "KitPriceSnapshot",
+    "Order",
     "PlannerRun",
     "PriceCatalogItem",
     "Proposal",

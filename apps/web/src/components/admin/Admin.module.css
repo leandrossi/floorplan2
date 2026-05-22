@@ -1,0 +1,171 @@
+.shell {
+  display: grid;
+  gap: 24px;
+}
+
+.nav {
+  align-items: center;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  justify-content: space-between;
+}
+
+.navLinks {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+
+.navLinks a {
+  background: rgba(255, 255, 255, 0.82);
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  color: var(--foreground);
+  font-weight: 650;
+  padding: 10px 14px;
+}
+
+.header {
+  align-items: end;
+  display: flex;
+  gap: 20px;
+  justify-content: space-between;
+}
+
+.header h1 {
+  font-size: clamp(34px, 5vw, 56px);
+  letter-spacing: -0.05em;
+  line-height: 1;
+  margin: 0;
+}
+
+.eyebrow {
+  color: var(--primary);
+  font-size: 13px;
+  font-weight: 750;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.muted {
+  color: var(--muted);
+  line-height: 1.5;
+}
+
+.grid {
+  display: grid;
+  gap: 18px;
+  grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+}
+
+.detailGrid {
+  display: grid;
+  gap: 18px;
+  grid-template-columns: minmax(0, 1.2fr) minmax(320px, 0.8fr);
+}
+
+.stack {
+  display: grid;
+  gap: 16px;
+}
+
+.table {
+  border: 1px solid var(--border);
+  border-radius: 22px;
+  overflow: hidden;
+}
+
+.row {
+  align-items: center;
+  background: rgba(255, 255, 255, 0.72);
+  border-bottom: 1px solid var(--border);
+  display: grid;
+  gap: 12px;
+  grid-template-columns: 1.1fr 1fr 0.9fr 0.9fr 0.9fr 0.9fr;
+  padding: 14px 16px;
+}
+
+.row:last-child {
+  border-bottom: 0;
+}
+
+.projectRow {
+  grid-template-columns: 1fr 0.8fr 0.9fr 1fr 0.8fr 0.8fr;
+}
+
+.headRow {
+  background: #f5f5f7;
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 750;
+  text-transform: uppercase;
+}
+
+.pill {
+  background: #f5f5f7;
+  border-radius: 999px;
+  display: inline-flex;
+  font-size: 13px;
+  font-weight: 650;
+  justify-content: center;
+  padding: 6px 10px;
+  width: fit-content;
+}
+
+.dangerPill {
+  background: rgba(180, 35, 24, 0.1);
+  color: var(--danger);
+}
+
+.successPill {
+  background: rgba(6, 118, 71, 0.1);
+  color: var(--success);
+}
+
+.form {
+  display: grid;
+  gap: 14px;
+}
+
+.formGrid {
+  display: grid;
+  gap: 14px;
+  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+}
+
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+
+.kv {
+  display: grid;
+  gap: 10px;
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.kv li {
+  background: #f5f5f7;
+  border-radius: 14px;
+  padding: 12px;
+}
+
+.code {
+  overflow-wrap: anywhere;
+}
+
+@media (max-width: 860px) {
+  .detailGrid,
+  .row,
+  .projectRow {
+    grid-template-columns: 1fr;
+  }
+
+  .headRow {
+    display: none;
+  }
+}

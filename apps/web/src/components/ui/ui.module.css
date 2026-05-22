@@ -1,0 +1,139 @@
+.button {
+  align-items: center;
+  border: 0;
+  border-radius: 999px;
+  cursor: pointer;
+  display: inline-flex;
+  font-weight: 650;
+  gap: 8px;
+  justify-content: center;
+  min-height: 44px;
+  padding: 0 20px;
+  transition:
+    background 140ms ease,
+    transform 140ms ease;
+}
+
+.button:disabled {
+  cursor: not-allowed;
+  opacity: 0.55;
+}
+
+.button:not(:disabled):active {
+  transform: scale(0.98);
+}
+
+.primary {
+  background: var(--primary);
+  color: white;
+}
+
+.primary:hover {
+  background: var(--primary-dark);
+}
+
+.secondary {
+  background: #1d1d1f;
+  color: white;
+}
+
+.quiet {
+  background: rgba(255, 255, 255, 0.8);
+  border: 1px solid var(--border);
+  color: var(--foreground);
+}
+
+.card {
+  background: rgba(255, 255, 255, 0.86);
+  border: 1px solid rgba(210, 210, 215, 0.8);
+  border-radius: 28px;
+  box-shadow: 0 24px 80px rgba(0, 0, 0, 0.08);
+  padding: 28px;
+}
+
+.field {
+  color: var(--muted);
+  display: grid;
+  font-size: 14px;
+  gap: 8px;
+}
+
+.input {
+  background: white;
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  color: var(--foreground);
+  min-height: 46px;
+  padding: 0 14px;
+  width: 100%;
+}
+
+.alert {
+  border-radius: 18px;
+  font-size: 14px;
+  line-height: 1.5;
+  padding: 14px 16px;
+}
+
+.info {
+  background: rgba(0, 113, 227, 0.1);
+  color: #004b9b;
+}
+
+.danger {
+  background: rgba(180, 35, 24, 0.1);
+  color: var(--danger);
+}
+
+.success {
+  background: rgba(6, 118, 71, 0.1);
+  color: var(--success);
+}
+
+.loading {
+  color: var(--muted);
+  padding: 24px 0;
+}
+
+.stepper {
+  display: grid;
+  gap: 10px;
+  grid-template-columns: repeat(auto-fit, minmax(116px, 1fr));
+  list-style: none;
+  margin: 0 0 24px;
+  padding: 0;
+}
+
+.stepperItem {
+  align-items: center;
+  background: rgba(255, 255, 255, 0.68);
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  color: var(--muted);
+  display: flex;
+  font-size: 12px;
+  gap: 8px;
+  padding: 8px 10px;
+}
+
+.stepperItem span {
+  align-items: center;
+  background: #e8e8ed;
+  border-radius: 999px;
+  color: var(--foreground);
+  display: inline-flex;
+  height: 22px;
+  justify-content: center;
+  width: 22px;
+}
+
+.activeStep {
+  border-color: var(--primary);
+  color: var(--foreground);
+}
+
+.activeStep span,
+.doneStep span {
+  background: var(--primary);
+  color: white;
+}

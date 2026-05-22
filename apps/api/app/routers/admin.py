@@ -1,0 +1,147 @@
+from uuid import UUID
+
+from fastapi import APIRouter, Depends, HTTPException
+from sqlalchemy.orm import Session
+
+from app.deps import AdminActor, get_admin_service, get_db_session, require_admin
+from app.schemas.admin import (
+    AdminAssistedProjectCreateRequest,
+    AdminCheckoutLinkCreateRequest,
+    AdminCheckoutLinkResponse,
+    AdminFulfillmentUpdateRequest,
+    AdminFulfillmentUpdateResponse,
+    AdminOrderDetailResponse,
+    AdminOrderListResponse,
+    AdminProjectDetailResponse,
+    AdminProjectListResponse,
+)
+from app.schemas.orders import EmailResponse
+from app.services.admin_service import AdminConflictError, AdminNotFoundError, AdminService
+from app.services.checkout_service import CheckoutError, CheckoutNotFoundError
+
+router = APIRouter(
+    prefix="/admin",
+    tags=["admin"],
+    dependencies=[Depends(require_admin)],
+)
+
+
+@router.get("/orders", response_model=AdminOrderListResponse)
+def list_orders(
+    db: Session = Depends(get_db_session),
+    admin: AdminService = Depends(get_admin_service),
+) -> AdminOrderListResponse:
+    return admin.list_orders(db)
+
+
+@router.get("/orders/{order_id}", response_model=AdminOrderDetailResponse)
+def get_order(
+    order_id: UUID,
+    db: Session = Depends(get_db_session),
+    admin: AdminService = Depends(get_admin_service),
+) -> AdminOrderDetailResponse:
+    try:
+        return admin.get_order(db, order_id)
+    except AdminNotFoundError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+
+
+@router.patch("/orders/{order_id}/fulfillment", response_model=AdminFulfillmentUpdateResponse)
+def update_fulfillment(
+    order_id: UUID,
+    body: AdminFulfillmentUpdateRequest,
+    db: Session = Depends(get_db_session),
+    actor: AdminActor = Depends(require_admin),
+    admin: AdminService = Depends(get_admin_service),
+) -> AdminFulfillmentUpdateResponse:
+    try:
+        response = admin.update_fulfillment_status(
+            db,
+            order_id,
+            fulfillment_status=body.fulfillment_status,
+            actor_identifier=actor.identifier,
+        )
+    except AdminNotFoundError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+    except AdminConflictError as exc:
+        raise HTTPException(status_code=409, detail=str(exc)) from exc
+
+    db.commit()
+    return response
+
+
+@router.post("/orders/{order_id}/emails/order-confirmation", response_model=EmailResponse)
+def resend_order_confirmation(
+    order_id: UUID,
+    db: Session = Depends(get_db_session),
+    admin: AdminService = Depends(get_admin_service),
+) -> EmailResponse:
+    try:
+        response = admin.resend_order_confirmation(db, order_id)
+    except AdminNotFoundError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+    except AdminConflictError as exc:
+        raise HTTPException(status_code=409, detail=str(exc)) from exc
+
+    db.commit()
+    return response
+
+
+@router.get("/projects", response_model=AdminProjectListResponse)
+def list_projects(
+    status: str | None = None,
+    entry_context: str | None = None,
+    db: Session = Depends(get_db_session),
+    admin: AdminService = Depends(get_admin_service),
+) -> AdminProjectListResponse:
+    return admin.list_projects(db, status=status, entry_context=entry_context)
+
+
+@router.post("/projects", response_model=AdminProjectDetailResponse, status_code=201)
+def create_assisted_project(
+    body: AdminAssistedProjectCreateRequest,
+    db: Session = Depends(get_db_session),
+    actor: AdminActor = Depends(require_admin),
+    admin: AdminService = Depends(get_admin_service),
+) -> AdminProjectDetailResponse:
+    response = admin.create_assisted_project(db, body, actor_identifier=actor.identifier)
+    db.commit()
+    return response
+
+
+@router.get("/projects/{project_id}", response_model=AdminProjectDetailResponse)
+def get_project(
+    project_id: UUID,
+    db: Session = Depends(get_db_session),
+    admin: AdminService = Depends(get_admin_service),
+) -> AdminProjectDetailResponse:
+    try:
+        return admin.get_project(db, project_id)
+    except AdminNotFoundError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+
+
+@router.post("/projects/{project_id}/checkout-link", response_model=AdminCheckoutLinkResponse)
+def create_checkout_link(
+    project_id: UUID,
+    body: AdminCheckoutLinkCreateRequest,
+    db: Session = Depends(get_db_session),
+    actor: AdminActor = Depends(require_admin),
+    admin: AdminService = Depends(get_admin_service),
+) -> AdminCheckoutLinkResponse:
+    try:
+        response = admin.create_checkout_link(
+            db,
+            project_id,
+            body,
+            actor_identifier=actor.identifier,
+        )
+    except AdminNotFoundError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+    except (AdminConflictError, CheckoutError) as exc:
+        raise HTTPException(status_code=409, detail=str(exc)) from exc
+    except CheckoutNotFoundError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+
+    db.commit()
+    return response

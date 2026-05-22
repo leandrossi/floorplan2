@@ -1,0 +1,226 @@
+from __future__ import annotations
+
+import hashlib
+import hmac
+import json
+from datetime import datetime, timezone
+from uuid import UUID
+
+from app.adapters.email import LoggingEmailAdapter
+from app.db.models.checkout import Email
+from app.db.models.events import Event
+from app.db.models.pricing import KitPriceSnapshot
+from app.db.seeds.catalog import seed_catalog
+from app.deps import get_email_adapter
+from app.main import app
+
+ADMIN_HEADERS = {"X-Admin-Token": "dev-admin-token"}
+PNG_BYTES = (
+    b"\x89PNG\r\n\x1a\n\x00\x00\x00\rIHDR\x00\x00\x00\x01"
+    b"\x00\x00\x00\x01\x08\x06\x00\x00\x00\x1f\x15\xc4\x89"
+    b"\x00\x00\x00\nIDATx\x9cc\x00\x01\x00\x00\x05\x00\x01"
+    b"\r\n-\xdb\x00\x00\x00\x00IEND\xaeB`\x82"
+)
+
+
+def _signed_manual_payload(payload: dict) -> tuple[bytes, dict[str, str]]:
+    raw = json.dumps(payload, separators=(",", ":")).encode("utf-8")
+    signature = hmac.new(b"manual-test-secret", raw, hashlib.sha256).hexdigest()
+    return raw, {"x-manual-signature": signature, "content-type": "application/json"}
+
+
+def _webhook_payload(checkout: dict, *, event_id: str = "evt_admin_paid") -> dict:
+    return {
+        "event_id": event_id,
+        "event_type": "payment.paid",
+        "provider_session_id": checkout["provider_session_id"],
+        "payment_reference": f"pay_{event_id}",
+        "status": "paid",
+        "amount_cents": checkout["amount_cents"],
+        "currency": checkout["currency"],
+        "occurred_at": datetime.now(timezone.utc).isoformat(),
+    }
+
+
+def _assisted_project(client) -> str:
+    created = client.post(
+        "/api/admin/projects",
+        headers=ADMIN_HEADERS,
+        json={
+            "customer": {
+                "full_name": "Ada Lovelace",
+                "email": "ada@example.test",
+                "phone": "+351900000000",
+            },
+            "property": {
+                "address_line1": "Rua Teste 123",
+                "city": "Lisbon",
+                "postal_code": "1000-001",
+                "country": "PT",
+            },
+            "property_type": "house",
+            "occupancy_type": "main_residence",
+            "objective": "prevent_intrusion",
+            "city_area": "Lisbon",
+        },
+    )
+    assert created.status_code == 201
+    body = created.json()
+    assert body["entry_context"] == "assisted_sales"
+    return body["project_id"]
+
+
+def _priced_assisted_project(client, db_session) -> tuple[str, dict]:
+    seed_catalog(db_session)
+    db_session.commit()
+    project_id = _assisted_project(client)
+    upload = client.post(
+        f"/api/projects/{project_id}/floorplan-uploads",
+        files={"file": ("plan.png", PNG_BYTES, "image/png")},
+    ).json()
+    run = client.post(
+        f"/api/projects/{project_id}/planner-runs",
+        json={"floorplan_upload_id": upload["floorplan_upload_id"]},
+    ).json()
+    assert run["status"] == "succeeded"
+    assert client.patch(
+        f"/api/projects/{project_id}/review",
+        json={
+            "main_entry_json": [1, 2],
+            "electric_board_json": [3, 4],
+            "struct_patch_json": [],
+        },
+    ).status_code == 200
+    assert client.post(f"/api/projects/{project_id}/review/approve").status_code == 200
+    assert client.post(f"/api/projects/{project_id}/risk").status_code == 200
+    proposals = client.post(f"/api/projects/{project_id}/proposals", json={}).json()["proposals"]
+    recommended = next(row for row in proposals if row["security_level"] == "recommended")
+    assert client.post(
+        f"/api/projects/{project_id}/proposal-selection",
+        json={"proposal_id": recommended["proposal_id"]},
+    ).status_code == 200
+    snapshot = client.post(
+        f"/api/projects/{project_id}/kit-price-snapshots",
+        json={"proposal_id": recommended["proposal_id"]},
+    )
+    assert snapshot.status_code == 200
+    return project_id, snapshot.json()
+
+
+def _checkout_link(client, project_id: str, snapshot_id: str) -> dict:
+    response = client.post(
+        f"/api/admin/projects/{project_id}/checkout-link",
+        headers=ADMIN_HEADERS,
+        json={"kit_price_snapshot_id": snapshot_id},
+    )
+    assert response.status_code == 200
+    return response.json()["checkout"]
+
+
+def _paid_admin_order(client, db_session, *, fail_email: bool = False) -> tuple[str, str]:
+    project_id, snapshot = _priced_assisted_project(client, db_session)
+    checkout = _checkout_link(client, project_id, snapshot["kit_price_snapshot_id"])
+    if fail_email:
+        app.dependency_overrides[get_email_adapter] = lambda: LoggingEmailAdapter(fail_sends=True)
+    raw, headers = _signed_manual_payload(_webhook_payload(checkout))
+    paid = client.post("/api/webhooks/payments/manual", content=raw, headers=headers)
+    assert paid.status_code == 200
+    return project_id, paid.json()["order_id"]
+
+
+def test_admin_endpoints_require_token(client) -> None:
+    assert client.get("/api/admin/orders").status_code == 401
+    assert client.get("/api/admin/projects").status_code == 401
+
+
+def test_admin_can_list_and_inspect_paid_order(client, db_session) -> None:
+    project_id, order_id = _paid_admin_order(client, db_session)
+
+    orders = client.get("/api/admin/orders", headers=ADMIN_HEADERS)
+    assert orders.status_code == 200
+    assert orders.json()["orders"][0]["order_id"] == order_id
+    assert orders.json()["orders"][0]["payment_status"] == "paid"
+
+    detail = client.get(f"/api/admin/orders/{order_id}", headers=ADMIN_HEADERS)
+    assert detail.status_code == 200
+    body = detail.json()
+    assert body["project_id"] == project_id
+    assert body["customer"]["email"] == "ada@example.test"
+    assert body["property"]["address_line1"] == "Rua Teste 123"
+    assert body["line_items"]
+    assert body["artifacts"]
+    assert body["payment_status"] == "paid"
+    assert body["fulfillment_status"] == "new"
+    assert body["email_attempts"][0]["status"] == "sent"
+
+
+def test_admin_updates_fulfillment_status_with_audit_event(client, db_session) -> None:
+    _, order_id = _paid_admin_order(client, db_session)
+
+    response = client.patch(
+        f"/api/admin/orders/{order_id}/fulfillment",
+        headers=ADMIN_HEADERS,
+        json={"fulfillment_status": "scheduled"},
+    )
+
+    assert response.status_code == 200
+    assert response.json()["previous_fulfillment_status"] == "new"
+    assert response.json()["fulfillment_status"] == "scheduled"
+    db_session.expire_all()
+    event = db_session.query(Event).filter(Event.event_name == "admin_fulfillment_status_updated").one()
+    assert event.properties_json["order_id"] == order_id
+    assert event.properties_json["fulfillment_status"] == "scheduled"
+
+
+def test_admin_sees_failed_email_and_can_resend(client, db_session) -> None:
+    _, order_id = _paid_admin_order(client, db_session, fail_email=True)
+
+    detail = client.get(f"/api/admin/orders/{order_id}", headers=ADMIN_HEADERS)
+    assert detail.status_code == 200
+    assert detail.json()["email_status"] == "failed"
+    assert "configured to fail" in detail.json()["email_attempts"][0]["error_message"]
+
+    resend = client.post(
+        f"/api/admin/orders/{order_id}/emails/order-confirmation",
+        headers=ADMIN_HEADERS,
+    )
+    assert resend.status_code == 200
+    assert resend.json()["status"] == "failed"
+    db_session.expire_all()
+    assert db_session.query(Email).count() == 2
+
+
+def test_admin_can_filter_and_inspect_projects(client, db_session) -> None:
+    project_id, _ = _priced_assisted_project(client, db_session)
+
+    listing = client.get("/api/admin/projects?entry_context=assisted_sales", headers=ADMIN_HEADERS)
+    assert listing.status_code == 200
+    assert [row["project_id"] for row in listing.json()["projects"]] == [project_id]
+
+    detail = client.get(f"/api/admin/projects/{project_id}", headers=ADMIN_HEADERS)
+    assert detail.status_code == 200
+    body = detail.json()
+    assert body["customer"]["email"] == "ada@example.test"
+    assert body["uploads"]
+    assert body["planner_runs"]
+    assert body["artifacts"]
+    assert body["review"]["status"] == "approved"
+    assert len(body["proposals"]) == 3
+    assert body["checkout_sessions"] == []
+
+
+def test_admin_checkout_link_reuses_checkout_tables(client, db_session) -> None:
+    project_id, snapshot = _priced_assisted_project(client, db_session)
+
+    checkout = _checkout_link(client, project_id, snapshot["kit_price_snapshot_id"])
+
+    assert checkout["project_id"] == project_id
+    assert checkout["kit_price_snapshot_id"] == snapshot["kit_price_snapshot_id"]
+    assert checkout["amount_cents"] == snapshot["total_cents"]
+    db_session.expire_all()
+    snapshot_row = db_session.get(KitPriceSnapshot, UUID(snapshot["kit_price_snapshot_id"]))
+    assert snapshot_row.status == "checkout_started"
+
+    detail = client.get(f"/api/admin/projects/{project_id}", headers=ADMIN_HEADERS)
+    assert detail.status_code == 200
+    assert detail.json()["checkout_sessions"][0]["checkout_session_id"] == checkout["checkout_session_id"]

@@ -31,6 +31,15 @@ class Settings(BaseSettings):
     planner_version: str = Field(default="mvp", alias="PLANNER_VERSION")
     default_currency: str = Field(default="EUR", alias="DEFAULT_CURRENCY")
     kit_price_snapshot_ttl_hours: int = Field(default=24, alias="KIT_PRICE_SNAPSHOT_TTL_HOURS")
+    payment_provider: str = Field(default="manual", alias="PAYMENT_PROVIDER")
+    payment_webhook_secret: str = Field(default="manual-test-secret", alias="PAYMENT_WEBHOOK_SECRET")
+    payment_success_url: str = Field(default="http://localhost:3000/checkout/success", alias="PAYMENT_SUCCESS_URL")
+    payment_cancel_url: str = Field(default="http://localhost:3000/checkout/cancel", alias="PAYMENT_CANCEL_URL")
+    email_provider: str = Field(default="logging", alias="EMAIL_PROVIDER")
+    email_from_address: str = Field(default="orders@example.test", alias="EMAIL_FROM_ADDRESS")
+    email_reply_to: str | None = Field(default=None, alias="EMAIL_REPLY_TO")
+    logging_email_fail_sends: bool = Field(default=False, alias="LOGGING_EMAIL_FAIL_SENDS")
+    admin_api_token: str = Field(default="dev-admin-token", alias="ADMIN_API_TOKEN")
 
     @property
     def cors_origin_list(self) -> list[str]:

@@ -1,16 +1,21 @@
 from __future__ import annotations
 
 from collections.abc import Generator
+from dataclasses import dataclass
 from functools import lru_cache
 from pathlib import Path
 
-from fastapi import Depends
+from fastapi import Depends, Header, HTTPException, status
 from sqlalchemy.orm import Session
 
+from app.adapters.email import LoggingEmailAdapter
+from app.adapters.payment import ManualPaymentAdapter
 from app.adapters.storage.local import LocalStorageAdapter
 from app.config import get_settings
 from app.db.session import get_db
 from app.services.artifact_service import ArtifactService
+from app.services.admin_service import AdminService
+from app.services.checkout_service import CheckoutService
 from app.services.event_service import EventService
 from app.services.planner_orchestrator import PlannerOrchestrator
 from app.services.planner_run_service import PlannerRunService
@@ -20,6 +25,11 @@ from app.services.project_service import ProjectService
 from app.services.review_service import ReviewService
 from app.services.risk_service import RiskService
 from app.services.upload_service import UploadService
+
+
+@dataclass(frozen=True)
+class AdminActor:
+    identifier: str
 
 
 @lru_cache
@@ -33,6 +43,16 @@ def get_storage_root() -> Path:
 
 def get_storage() -> LocalStorageAdapter:
     return LocalStorageAdapter(get_storage_root())
+
+
+def get_payment_adapter() -> ManualPaymentAdapter:
+    cfg = get_settings()
+    return ManualPaymentAdapter(webhook_secret=cfg.payment_webhook_secret)
+
+
+def get_email_adapter() -> LoggingEmailAdapter:
+    cfg = get_settings()
+    return LoggingEmailAdapter(fail_sends=cfg.logging_email_fail_sends)
 
 
 def get_project_service() -> ProjectService:
@@ -97,6 +117,31 @@ def get_pricing_service(
     event_service: EventService = Depends(get_event_service),
 ) -> PricingService:
     return PricingService(project_service, event_service)
+
+
+def get_checkout_service(
+    payment_adapter: ManualPaymentAdapter = Depends(get_payment_adapter),
+    email_adapter: LoggingEmailAdapter = Depends(get_email_adapter),
+    event_service: EventService = Depends(get_event_service),
+) -> CheckoutService:
+    return CheckoutService(payment_adapter, email_adapter, event_service)
+
+
+def get_admin_service(
+    checkout_service: CheckoutService = Depends(get_checkout_service),
+    event_service: EventService = Depends(get_event_service),
+) -> AdminService:
+    return AdminService(checkout_service, event_service)
+
+
+def require_admin(x_admin_token: str | None = Header(default=None, alias="X-Admin-Token")) -> AdminActor:
+    cfg = get_settings()
+    if not x_admin_token or x_admin_token != cfg.admin_api_token:
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Admin authentication required.",
+        )
+    return AdminActor(identifier="admin")
 
 
 DbSession = Generator[Session, None, None]
