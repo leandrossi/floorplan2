@@ -8,7 +8,7 @@ from fastapi import Depends
 from sqlalchemy.orm import Session
 
 from app.adapters.storage.local import LocalStorageAdapter
-from app.config import Settings, get_settings
+from app.config import get_settings
 from app.db.session import get_db
 from app.services.artifact_service import ArtifactService
 from app.services.event_service import EventService
@@ -19,16 +19,16 @@ from app.services.upload_service import UploadService
 
 
 @lru_cache
-def get_storage_root(settings: Settings | None = None) -> Path:
-    cfg = settings or get_settings()
+def get_storage_root() -> Path:
+    cfg = get_settings()
     root = Path(cfg.local_storage_root)
     if not root.is_absolute():
-        root = Path(__file__).resolve().parents[2] / root
+        root = Path(__file__).resolve().parents[1] / root
     return root
 
 
-def get_storage(settings: Settings = Depends(get_settings)) -> LocalStorageAdapter:
-    return LocalStorageAdapter(get_storage_root(settings))
+def get_storage() -> LocalStorageAdapter:
+    return LocalStorageAdapter(get_storage_root())
 
 
 def get_project_service() -> ProjectService:
