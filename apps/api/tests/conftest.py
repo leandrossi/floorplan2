@@ -40,7 +40,13 @@ def db_session(db_engine) -> Generator[Session, None, None]:
 
 @pytest.fixture
 def fake_orchestrator() -> PlannerOrchestrator:
-    from planner.contracts import PlannerWorkspace
+    from planner.contracts import (
+        PlannerWorkspace,
+        ProposalBuildResult,
+        ReviewApprovalResult,
+        ReviewValidationResult,
+        RiskBuildResult,
+    )
 
     class FakeWorkspacePlanner:
         def get_or_create(self, session_id: str | None = None) -> PlannerWorkspace:
@@ -64,9 +70,111 @@ def fake_orchestrator() -> PlannerOrchestrator:
             roboflow_json_path=None,
         )
 
+    def _fake_validate(
+        *,
+        review_bundle_path,
+        struct_patch,
+        main_entry,
+        electric_board,
+        require_markers=True,
+    ) -> ReviewValidationResult:
+        blocking = []
+        if require_markers and main_entry is None:
+            blocking.append("Main entry marker is required.")
+        if require_markers and electric_board is None:
+            blocking.append("Electric board marker is required.")
+        return ReviewValidationResult(
+            blocking_errors=blocking,
+            warnings=["planner warning hidden from customer proposals"],
+            checklist=[
+                {
+                    "id": "markers",
+                    "label": "Required markers",
+                    "ok": not blocking,
+                    "blocks_proposal": True,
+                    "detail": None if not blocking else "Missing required markers.",
+                }
+            ],
+        )
+
+    def _fake_approve(
+        *,
+        review_bundle_path,
+        review_dir,
+        struct_patch,
+        main_entry,
+        electric_board,
+    ) -> ReviewApprovalResult:
+        validation = _fake_validate(
+            review_bundle_path=review_bundle_path,
+            struct_patch=struct_patch,
+            main_entry=main_entry,
+            electric_board=electric_board,
+            require_markers=True,
+        )
+        if validation.blocking_errors:
+            return ReviewApprovalResult(
+                approved=False,
+                review_bundle_path=review_bundle_path,
+                review_approved_path=None,
+                main_entry=main_entry,
+                electric_board=electric_board,
+                corrected_preview_path=None,
+                blocking_errors=validation.blocking_errors,
+                warnings=validation.warnings,
+                checklist=validation.checklist,
+            )
+        return ReviewApprovalResult(
+            approved=True,
+            review_bundle_path=review_bundle_path,
+            review_approved_path=f"{review_dir}/review_approved.json",
+            main_entry=main_entry,
+            electric_board=electric_board,
+            corrected_preview_path=f"{review_dir}/corrected_preview.png",
+            blocking_errors=[],
+            warnings=validation.warnings,
+            checklist=validation.checklist,
+        )
+
+    def _fake_risk(*, review_bundle_path, review_approved_path, output_path) -> RiskBuildResult:
+        return RiskBuildResult(
+            base_plan_path=None,
+            risk_overlay_path=output_path,
+            legend=[{"level": "medium", "label": "Medium risk"}],
+            summary_text="Main access and utility areas have elevated risk.",
+            details=["Main entry should receive coverage."],
+        )
+
+    def _fake_proposal(
+        *,
+        workspace,
+        review_bundle_path,
+        review_approved_path,
+        security_level,
+        progress_cb=None,
+    ) -> ProposalBuildResult:
+        totals = {"min": 2, "optimal": 4, "max": 6}
+        total = totals[security_level]
+        devices = [{"type": "sensor", "label": f"Sensor {idx + 1}"} for idx in range(total)]
+        return ProposalBuildResult(
+            security_level=security_level,
+            devices=devices,
+            overlay_path=f"{workspace.proposal_dir}/{security_level}_overlay.png",
+            counts_by_type={"sensor": total},
+            proposal_summary=f"{security_level} package with {total} devices.",
+            proposal_path=f"{workspace.proposal_dir}/{security_level}_proposal.json",
+            report_path=f"{workspace.proposal_dir}/{security_level}_report.json",
+            grid_h=10,
+            grid_w=12,
+        )
+
     return PlannerOrchestrator(
         workspace_planner=FakeWorkspacePlanner(),
         run_processing_fn=_fake_run,
+        validate_review_fn=_fake_validate,
+        approve_review_fn=_fake_approve,
+        build_risk_fn=_fake_risk,
+        build_proposal_fn=_fake_proposal,
     )
 
 

@@ -1,0 +1,30 @@
+from uuid import UUID
+
+from fastapi import APIRouter, Depends, HTTPException
+from sqlalchemy.orm import Session
+
+from app.deps import get_artifact_service, get_db_session, get_risk_service
+from app.schemas.risk import RiskResponse
+from app.services.project_service import ProjectNotFoundError
+from app.services.review_service import ReviewNotReadyError
+from app.services.risk_service import RiskService
+
+router = APIRouter(prefix="/projects", tags=["risk"])
+
+
+@router.post("/{project_id}/risk", response_model=RiskResponse)
+def generate_risk(
+    project_id: UUID,
+    db: Session = Depends(get_db_session),
+    risks: RiskService = Depends(get_risk_service),
+    artifacts=Depends(get_artifact_service),
+) -> RiskResponse:
+    try:
+        response = risks.generate(db, project_id=project_id, artifacts=artifacts)
+    except ProjectNotFoundError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+    except (ReviewNotReadyError, ValueError) as exc:
+        raise HTTPException(status_code=409, detail=str(exc)) from exc
+
+    db.commit()
+    return response

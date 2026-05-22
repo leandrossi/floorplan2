@@ -1,7 +1,7 @@
 from sqlalchemy.orm import Session
 
 from app.db.base import Base
-from app.db.models import Customer, Event, Property, Project, User
+from app.db.models import Customer, Event, Property, Project, Proposal, Review, User
 from app.db.session import get_engine, get_session_factory
 
 
@@ -16,6 +16,8 @@ def test_metadata_contains_foundational_tables() -> None:
         "floorplan_uploads",
         "planner_runs",
         "artifacts",
+        "reviews",
+        "proposals",
     }
 
 
@@ -42,5 +44,7 @@ def test_session_factory_from_test_database_url(monkeypatch) -> None:
         assert Property.__tablename__ in Base.metadata.tables
         assert Project.__tablename__ in Base.metadata.tables
         assert Event.__tablename__ in Base.metadata.tables
+        assert Review.__tablename__ in Base.metadata.tables
+        assert Proposal.__tablename__ in Base.metadata.tables
     finally:
         session.close()

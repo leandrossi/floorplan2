@@ -92,6 +92,8 @@ def build_project_response(
         status=project.status,
         current_step=project.current_step,
         entry_context=project.entry_context,
+        selected_proposal_id=project.selected_proposal_id,
+        selected_security_level=project.selected_security_level,
         qualification=qualification_from_property(prop),
         active_upload=upload_out,
         latest_planner_run=run_out,

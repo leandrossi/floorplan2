@@ -9,7 +9,14 @@ from typing import TYPE_CHECKING, Callable
 from uuid import UUID
 
 if TYPE_CHECKING:
-    from planner.contracts import PlannerWorkspace, ProcessingResult
+    from planner.contracts import (
+        PlannerWorkspace,
+        ProcessingResult,
+        ProposalBuildResult,
+        ReviewApprovalResult,
+        ReviewValidationResult,
+        RiskBuildResult,
+    )
     from planner.workspaces import WorkspacePlanner
 
 _REPO_ROOT = Path(__file__).resolve().parents[4]
@@ -33,6 +40,10 @@ class PlannerRunOutcome:
 
 
 ProgressCallback = Callable[[float, str], None]
+ReviewValidationFn = Callable[..., "ReviewValidationResult"]
+ReviewApprovalFn = Callable[..., "ReviewApprovalResult"]
+RiskBuildFn = Callable[..., "RiskBuildResult"]
+ProposalBuildFn = Callable[..., "ProposalBuildResult"]
 
 
 class PlannerOrchestrator:
@@ -42,9 +53,17 @@ class PlannerOrchestrator:
         self,
         workspace_planner: WorkspacePlanner | None = None,
         run_processing_fn: Callable[..., PlannerRunOutcome] | None = None,
+        validate_review_fn: ReviewValidationFn | None = None,
+        approve_review_fn: ReviewApprovalFn | None = None,
+        build_risk_fn: RiskBuildFn | None = None,
+        build_proposal_fn: ProposalBuildFn | None = None,
     ) -> None:
         self._workspace_planner = workspace_planner
         self._run_processing_fn = run_processing_fn
+        self._validate_review_fn = validate_review_fn
+        self._approve_review_fn = approve_review_fn
+        self._build_risk_fn = build_risk_fn
+        self._build_proposal_fn = build_proposal_fn
 
     def _planner(self) -> WorkspacePlanner:
         if self._workspace_planner is not None:
@@ -100,4 +119,126 @@ class PlannerOrchestrator:
             review_bundle_path=result.review_bundle_path,
             review_preview_path=review_preview,
             roboflow_json_path=roboflow,
+        )
+
+    def validate_review(
+        self,
+        *,
+        review_bundle_path: str,
+        struct_patch: list[dict[str, int]],
+        main_entry: list[int] | None,
+        electric_board: list[int] | None,
+        require_markers: bool = True,
+    ) -> ReviewValidationResult:
+        if self._validate_review_fn is not None:
+            return self._validate_review_fn(
+                review_bundle_path=review_bundle_path,
+                struct_patch=struct_patch,
+                main_entry=main_entry,
+                electric_board=electric_board,
+                require_markers=require_markers,
+            )
+
+        _ensure_planner_path()
+        from planner.contracts import ReviewValidationRequest
+        from planner.review import ReviewPlanner
+
+        return ReviewPlanner().validate(
+            ReviewValidationRequest(
+                review_bundle_path=review_bundle_path,
+                struct_patch=struct_patch,
+                main_entry=main_entry,
+                electric_board=electric_board,
+                require_markers=require_markers,
+            )
+        )
+
+    def approve_review(
+        self,
+        *,
+        review_bundle_path: str,
+        review_dir: str,
+        struct_patch: list[dict[str, int]],
+        main_entry: list[int] | None,
+        electric_board: list[int] | None,
+    ) -> ReviewApprovalResult:
+        if self._approve_review_fn is not None:
+            return self._approve_review_fn(
+                review_bundle_path=review_bundle_path,
+                review_dir=review_dir,
+                struct_patch=struct_patch,
+                main_entry=main_entry,
+                electric_board=electric_board,
+            )
+
+        _ensure_planner_path()
+        from planner.contracts import ReviewApprovalRequest
+        from planner.review import ReviewPlanner
+
+        return ReviewPlanner().approve(
+            ReviewApprovalRequest(
+                review_bundle_path=review_bundle_path,
+                review_dir=review_dir,
+                struct_patch=struct_patch,
+                main_entry=main_entry,
+                electric_board=electric_board,
+            )
+        )
+
+    def build_risk(
+        self,
+        *,
+        review_bundle_path: str,
+        review_approved_path: str,
+        output_path: str,
+    ) -> RiskBuildResult:
+        if self._build_risk_fn is not None:
+            return self._build_risk_fn(
+                review_bundle_path=review_bundle_path,
+                review_approved_path=review_approved_path,
+                output_path=output_path,
+            )
+
+        _ensure_planner_path()
+        from planner.contracts import RiskBuildRequest
+        from planner.risk import RiskPlanner
+
+        return RiskPlanner().build(
+            RiskBuildRequest(
+                review_bundle_path=review_bundle_path,
+                review_approved_path=review_approved_path,
+                output_path=output_path,
+            )
+        )
+
+    def build_proposal(
+        self,
+        *,
+        workspace: PlannerWorkspace,
+        review_bundle_path: str,
+        review_approved_path: str,
+        security_level: str,
+        progress_cb: ProgressCallback | None = None,
+    ) -> ProposalBuildResult:
+        if self._build_proposal_fn is not None:
+            return self._build_proposal_fn(
+                workspace=workspace,
+                review_bundle_path=review_bundle_path,
+                review_approved_path=review_approved_path,
+                security_level=security_level,
+                progress_cb=progress_cb,
+            )
+
+        _ensure_planner_path()
+        from planner.contracts import ProposalBuildRequest
+        from planner.proposal import ProposalPlanner
+
+        return ProposalPlanner().build(
+            ProposalBuildRequest(
+                workspace=workspace,
+                review_bundle_path=review_bundle_path,
+                review_approved_path=review_approved_path,
+                security_level=security_level,
+            ),
+            progress_cb=progress_cb,
         )

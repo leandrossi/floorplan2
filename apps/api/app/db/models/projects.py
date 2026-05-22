@@ -27,6 +27,7 @@ class Project(Base, TimestampMixin):
     current_step: Mapped[str | None] = mapped_column(String(64), nullable=True)
     selected_proposal_id: Mapped[uuid.UUID | None] = mapped_column(
         UUID(as_uuid=True),
+        ForeignKey("proposals.id", ondelete="SET NULL"),
         nullable=True,
     )
     selected_security_level: Mapped[str | None] = mapped_column(String(32), nullable=True)

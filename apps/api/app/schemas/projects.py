@@ -54,6 +54,8 @@ class ProjectResponse(BaseModel):
     status: str
     current_step: str | None = None
     entry_context: str
+    selected_proposal_id: UUID | None = None
+    selected_security_level: str | None = None
     qualification: QualificationResponse | None = None
     active_upload: UploadSummary | None = None
     latest_planner_run: PlannerRunSummary | None = None

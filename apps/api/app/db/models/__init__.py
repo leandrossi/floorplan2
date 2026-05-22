@@ -4,8 +4,10 @@ from app.db.models.customers import Customer
 from app.db.models.events import Event
 from app.db.models.floorplan_upload import FloorplanUpload
 from app.db.models.planner_run import PlannerRun
+from app.db.models.proposal import Proposal
 from app.db.models.properties import Property
 from app.db.models.projects import Project
+from app.db.models.review import Review
 from app.db.models.users import User
 
 __all__ = [
@@ -15,7 +17,9 @@ __all__ = [
     "Event",
     "FloorplanUpload",
     "PlannerRun",
+    "Proposal",
     "Property",
     "Project",
+    "Review",
     "User",
 ]
