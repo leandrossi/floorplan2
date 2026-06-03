@@ -22,6 +22,7 @@ RUN pip install --upgrade pip \
 COPY apps/api ./apps/api
 COPY config ./config
 COPY packages ./packages
+COPY run_final_pipeline.py run_workflow_final.py roboflow_workflow_common.py ./
 COPY scripts ./scripts
 COPY src ./src
 
