@@ -37,9 +37,24 @@ class AdminArtifactResponse(BaseModel):
     planner_run_id: UUID | None = None
     kind: str
     storage_uri: str
+    url: str
     mime_type: str | None = None
     metadata: dict | None = None
     created_at: datetime
+
+
+class AdminFloorplanLinkResponse(BaseModel):
+    artifact_id: UUID
+    label: str
+    kind: str
+    url: str
+    mime_type: str | None = None
+
+
+class AdminOrderFloorplansResponse(BaseModel):
+    original: AdminFloorplanLinkResponse | None = None
+    corrected: AdminFloorplanLinkResponse | None = None
+    final_with_devices: AdminFloorplanLinkResponse | None = None
 
 
 class AdminUploadResponse(BaseModel):
@@ -139,6 +154,7 @@ class AdminOrderDetailResponse(AdminOrderSummaryResponse):
     payment_provider_reference: str
     property: AdminPropertyResponse
     line_items: list[OrderLineItemResponse] = Field(default_factory=list)
+    floorplans: AdminOrderFloorplansResponse = Field(default_factory=AdminOrderFloorplansResponse)
     artifacts: list[AdminArtifactResponse] = Field(default_factory=list)
     email_attempts: list[EmailResponse] = Field(default_factory=list)
 
@@ -201,3 +217,80 @@ class AdminCheckoutLinkCreateRequest(BaseModel):
 
 class AdminCheckoutLinkResponse(BaseModel):
     checkout: CheckoutSessionResponse
+
+
+class AdminCatalogPriceResponse(BaseModel):
+    price_catalog_item_id: UUID
+    product_id: UUID
+    currency: str
+    unit_price_cents: int
+    effective_from: datetime
+    effective_to: datetime | None = None
+    active: bool
+    created_at: datetime
+    updated_at: datetime
+
+
+class AdminCatalogProductResponse(BaseModel):
+    product_id: UUID
+    sku: str
+    device_type: str
+    name: str
+    description: str | None = None
+    category: str
+    active: bool
+    active_prices: list[AdminCatalogPriceResponse] = Field(default_factory=list)
+    latest_price: AdminCatalogPriceResponse | None = None
+    catalog_status: str
+    created_at: datetime
+    updated_at: datetime
+
+
+class AdminCatalogIssueResponse(BaseModel):
+    severity: str
+    code: str
+    message: str
+    product_id: UUID | None = None
+    device_type: str | None = None
+
+
+class AdminCatalogResponse(BaseModel):
+    products: list[AdminCatalogProductResponse] = Field(default_factory=list)
+    issues: list[AdminCatalogIssueResponse] = Field(default_factory=list)
+
+
+class AdminCatalogProductCreateRequest(BaseModel):
+    sku: str = Field(min_length=1, max_length=64)
+    device_type: str = Field(min_length=1, max_length=64)
+    name: str = Field(min_length=1, max_length=255)
+    description: str | None = None
+    category: str = Field(min_length=1, max_length=64)
+    active: bool = True
+    currency: str | None = Field(default=None, min_length=3, max_length=3)
+    unit_price_cents: int | None = Field(default=None, ge=0)
+
+
+class AdminCatalogProductUpdateRequest(BaseModel):
+    sku: str | None = Field(default=None, min_length=1, max_length=64)
+    device_type: str | None = Field(default=None, min_length=1, max_length=64)
+    name: str | None = Field(default=None, min_length=1, max_length=255)
+    description: str | None = None
+    category: str | None = Field(default=None, min_length=1, max_length=64)
+    active: bool | None = None
+
+
+class AdminCatalogPriceCreateRequest(BaseModel):
+    currency: str = Field(default="EUR", min_length=3, max_length=3)
+    unit_price_cents: int = Field(ge=0)
+    effective_from: datetime | None = None
+
+
+class AdminFulfillmentOrderResponse(AdminOrderSummaryResponse):
+    property: AdminPropertyResponse
+    line_items: list[OrderLineItemResponse] = Field(default_factory=list)
+    checkout_session_id: UUID
+    kit_price_snapshot_id: UUID
+
+
+class AdminFulfillmentOrderListResponse(BaseModel):
+    orders: list[AdminFulfillmentOrderResponse] = Field(default_factory=list)

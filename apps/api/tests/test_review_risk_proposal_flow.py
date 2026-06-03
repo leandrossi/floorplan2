@@ -1,3 +1,5 @@
+from uuid import UUID
+
 PNG_BYTES = (
     b"\x89PNG\r\n\x1a\n\x00\x00\x00\rIHDR\x00\x00\x00\x01"
     b"\x00\x00\x00\x01\x08\x06\x00\x00\x00\x1f\x15\xc4\x89"
@@ -36,7 +38,10 @@ def test_review_approval_blocked_without_required_markers(client) -> None:
     assert "Main entry marker is required." in blocked.json()["detail"]["blocking_errors"]
 
 
-def test_review_risk_proposal_flow_reaches_selected_proposal(client) -> None:
+def test_review_risk_proposal_flow_reaches_selected_proposal(client, db_session) -> None:
+    from app.db.models.proposal import Proposal
+    from app.db.models.review import Review
+
     project_id, _ = _processed_project(client)
 
     saved = client.patch(
@@ -65,9 +70,43 @@ def test_review_risk_proposal_flow_reaches_selected_proposal(client) -> None:
     generated = client.post(f"/api/projects/{project_id}/proposals", json={})
     assert generated.status_code == 200
     proposal_cards = generated.json()["proposals"]
+    assert len(proposal_cards) == 3
     assert {card["security_level"] for card in proposal_cards} == {"basic", "recommended", "maximum"}
     assert all("warnings" not in card for card in proposal_cards)
     assert all("technical_metadata_json" not in card for card in proposal_cards)
+
+    repeated = client.post(f"/api/projects/{project_id}/proposals", json={})
+    assert repeated.status_code == 200
+    assert [card["security_level"] for card in repeated.json()["proposals"]] == [
+        "basic",
+        "recommended",
+        "maximum",
+    ]
+
+    approved_review = db_session.query(Review).filter(Review.project_id == UUID(project_id)).one()
+    duplicate = Proposal(
+        project_id=approved_review.project_id,
+        planner_run_id=approved_review.planner_run_id,
+        review_id=approved_review.id,
+        security_level="basic",
+        planner_security_code="min",
+        status="ready",
+        device_counts_json={"panel": 1},
+        devices_json=[],
+        total_devices=1,
+        grid_h=10,
+        grid_w=12,
+    )
+    db_session.add(duplicate)
+    db_session.commit()
+
+    deduped = client.get(f"/api/projects/{project_id}/proposals")
+    assert deduped.status_code == 200
+    assert [card["security_level"] for card in deduped.json()["proposals"]] == [
+        "basic",
+        "recommended",
+        "maximum",
+    ]
 
     listed = client.get(f"/api/projects/{project_id}/proposals")
     assert listed.status_code == 200
@@ -76,6 +115,10 @@ def test_review_risk_proposal_flow_reaches_selected_proposal(client) -> None:
     )
     assert recommended["is_recommended"] is True
     assert recommended["total_devices"] == 4
+    assert recommended["grid_h"] == 10
+    assert recommended["grid_w"] == 12
+    assert len(recommended["devices"]) == 4
+    assert recommended["devices"][0]["cell"] == [0, 1]
 
     selected = client.post(
         f"/api/projects/{project_id}/proposal-selection",

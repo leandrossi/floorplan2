@@ -23,6 +23,9 @@ images/*.png
 !images/.gitkeep
 output/
 workspaces/
+apps/api/storage/
+backups/
+.playwright-mcp/
 
 # OS / WSL (NTFS alternate stream copies)
 *Zone.Identifier

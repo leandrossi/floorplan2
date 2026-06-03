@@ -43,6 +43,7 @@ class RiskService:
 
         existing = self._existing_risk_artifact(db, project_id, review.id)
         if existing is not None and not regenerate:
+            self._projects.set_status(db, project, "diagnosed", current_step="risk")
             metadata = existing.metadata_json or {}
             return RiskResponse(
                 status="ready",
@@ -79,7 +80,7 @@ class RiskService:
                 },
             )
 
-        self._projects.set_status(db, project, "diagnosed", current_step="proposals")
+        self._projects.set_status(db, project, "diagnosed", current_step="risk")
         if self._events is not None:
             self._events.record(
                 db,

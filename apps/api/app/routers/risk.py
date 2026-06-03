@@ -1,6 +1,6 @@
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, Query
 from sqlalchemy.orm import Session
 
 from app.deps import get_artifact_service, get_db_session, get_risk_service
@@ -15,12 +15,13 @@ router = APIRouter(prefix="/projects", tags=["risk"])
 @router.post("/{project_id}/risk", response_model=RiskResponse)
 def generate_risk(
     project_id: UUID,
+    regenerate: bool = Query(default=False),
     db: Session = Depends(get_db_session),
     risks: RiskService = Depends(get_risk_service),
     artifacts=Depends(get_artifact_service),
 ) -> RiskResponse:
     try:
-        response = risks.generate(db, project_id=project_id, artifacts=artifacts)
+        response = risks.generate(db, project_id=project_id, artifacts=artifacts, regenerate=regenerate)
     except ProjectNotFoundError as exc:
         raise HTTPException(status_code=404, detail=str(exc)) from exc
     except (ReviewNotReadyError, ValueError) as exc:

@@ -6,8 +6,14 @@ from sqlalchemy.orm import Session
 from app.deps import AdminActor, get_admin_service, get_db_session, require_admin
 from app.schemas.admin import (
     AdminAssistedProjectCreateRequest,
+    AdminCatalogPriceCreateRequest,
+    AdminCatalogProductCreateRequest,
+    AdminCatalogProductResponse,
+    AdminCatalogProductUpdateRequest,
+    AdminCatalogResponse,
     AdminCheckoutLinkCreateRequest,
     AdminCheckoutLinkResponse,
+    AdminFulfillmentOrderListResponse,
     AdminFulfillmentUpdateRequest,
     AdminFulfillmentUpdateResponse,
     AdminOrderDetailResponse,
@@ -32,6 +38,15 @@ def list_orders(
     admin: AdminService = Depends(get_admin_service),
 ) -> AdminOrderListResponse:
     return admin.list_orders(db)
+
+
+@router.get("/fulfillment/orders", response_model=AdminFulfillmentOrderListResponse)
+def list_fulfillment_orders(
+    fulfillment_status: str | None = None,
+    db: Session = Depends(get_db_session),
+    admin: AdminService = Depends(get_admin_service),
+) -> AdminFulfillmentOrderListResponse:
+    return admin.list_fulfillment_orders(db, fulfillment_status=fulfillment_status)
 
 
 @router.get("/orders/{order_id}", response_model=AdminOrderDetailResponse)
@@ -82,6 +97,77 @@ def resend_order_confirmation(
         raise HTTPException(status_code=404, detail=str(exc)) from exc
     except AdminConflictError as exc:
         raise HTTPException(status_code=409, detail=str(exc)) from exc
+
+    db.commit()
+    return response
+
+
+@router.get("/catalog", response_model=AdminCatalogResponse)
+def list_catalog(
+    currency: str | None = None,
+    db: Session = Depends(get_db_session),
+    admin: AdminService = Depends(get_admin_service),
+) -> AdminCatalogResponse:
+    return admin.list_catalog(db, currency=currency)
+
+
+@router.post("/catalog/products", response_model=AdminCatalogProductResponse, status_code=201)
+def create_catalog_product(
+    body: AdminCatalogProductCreateRequest,
+    db: Session = Depends(get_db_session),
+    actor: AdminActor = Depends(require_admin),
+    admin: AdminService = Depends(get_admin_service),
+) -> AdminCatalogProductResponse:
+    try:
+        response = admin.create_catalog_product(db, body, actor_identifier=actor.identifier)
+    except AdminConflictError as exc:
+        raise HTTPException(status_code=409, detail=str(exc)) from exc
+
+    db.commit()
+    return response
+
+
+@router.patch("/catalog/products/{product_id}", response_model=AdminCatalogProductResponse)
+def update_catalog_product(
+    product_id: UUID,
+    body: AdminCatalogProductUpdateRequest,
+    db: Session = Depends(get_db_session),
+    actor: AdminActor = Depends(require_admin),
+    admin: AdminService = Depends(get_admin_service),
+) -> AdminCatalogProductResponse:
+    try:
+        response = admin.update_catalog_product(
+            db,
+            product_id,
+            body,
+            actor_identifier=actor.identifier,
+        )
+    except AdminNotFoundError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+    except AdminConflictError as exc:
+        raise HTTPException(status_code=409, detail=str(exc)) from exc
+
+    db.commit()
+    return response
+
+
+@router.post("/catalog/products/{product_id}/prices", response_model=AdminCatalogProductResponse)
+def create_catalog_price(
+    product_id: UUID,
+    body: AdminCatalogPriceCreateRequest,
+    db: Session = Depends(get_db_session),
+    actor: AdminActor = Depends(require_admin),
+    admin: AdminService = Depends(get_admin_service),
+) -> AdminCatalogProductResponse:
+    try:
+        response = admin.create_catalog_price(
+            db,
+            product_id,
+            body,
+            actor_identifier=actor.identifier,
+        )
+    except AdminNotFoundError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
 
     db.commit()
     return response

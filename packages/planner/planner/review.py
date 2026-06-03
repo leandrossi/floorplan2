@@ -37,6 +37,9 @@ class ReviewPlanner:
                 }
                 for item in state["checklist"]
             ],
+            error_cells=_cell_list(state["error_cells"]),
+            warning_short_cells=_cell_list(state["warning_short_cells"]),
+            warning_long_cells=_cell_list(state["warning_long_cells"]),
         )
 
     def approve(self, request: ReviewApprovalRequest) -> ReviewApprovalResult:
@@ -57,4 +60,11 @@ class ReviewPlanner:
             blocking_errors=list(result.blocking_errors),
             warnings=list(result.warnings),
             checklist=list(result.checklist),
+            error_cells=list(result.error_cells),
+            warning_short_cells=list(result.warning_short_cells),
+            warning_long_cells=list(result.warning_long_cells),
         )
+
+
+def _cell_list(cells: set[tuple[int, int]]) -> list[list[int]]:
+    return [[int(row), int(col)] for row, col in sorted(cells)]

@@ -7,7 +7,7 @@ export function middleware(request: NextRequest) {
     return NextResponse.next();
   }
 
-  const expectedToken = process.env.ADMIN_WEB_TOKEN ?? "dev-admin-token";
+  const expectedToken = process.env.ADMIN_WEB_TOKEN ?? process.env.ADMIN_API_TOKEN ?? "dev-admin-token";
   const token = request.cookies.get(ADMIN_TOKEN_COOKIE)?.value;
   if (token === expectedToken) {
     return NextResponse.next();

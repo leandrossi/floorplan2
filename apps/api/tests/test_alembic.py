@@ -1,3 +1,5 @@
+from pathlib import Path
+
 from alembic.config import Config
 from alembic.script import ScriptDirectory
 
@@ -41,7 +43,9 @@ def test_alembic_metadata_and_revision_chain() -> None:
         "emails",
     }
 
-    config = Config("alembic.ini")
+    api_root = Path(__file__).resolve().parents[1]
+    config = Config(str(api_root / "alembic.ini"))
+    config.set_main_option("script_location", str(api_root / "alembic"))
     script = ScriptDirectory.from_config(config)
     head = script.get_current_head()
     assert head == "20260522_0005"

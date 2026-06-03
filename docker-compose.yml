@@ -1,0 +1,27 @@
+services:
+  postgres:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_DB: floorplan
+      POSTGRES_USER: floorplan
+      POSTGRES_PASSWORD: floorplan
+    ports:
+      - "5432:5432"
+    volumes:
+      - floorplan-postgres:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U floorplan -d floorplan"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  adminer:
+    image: adminer:4
+    depends_on:
+      postgres:
+        condition: service_healthy
+    ports:
+      - "8080:8080"
+
+volumes:
+  floorplan-postgres:

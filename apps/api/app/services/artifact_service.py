@@ -1,7 +1,11 @@
 from __future__ import annotations
 
+import hashlib
+import hmac
 import uuid
+from pathlib import Path
 from typing import Any
+from urllib.parse import unquote, urlparse
 
 from sqlalchemy.orm import Session
 
@@ -10,8 +14,9 @@ from app.db.models.artifact import Artifact
 
 
 class ArtifactService:
-    def __init__(self, storage: StorageAdapter) -> None:
+    def __init__(self, storage: StorageAdapter, *, access_secret: str = "dev-artifact-secret") -> None:
         self._storage = storage
+        self._access_secret = access_secret
 
     def register(
         self,
@@ -55,7 +60,40 @@ class ArtifactService:
         )
 
     def public_url(self, artifact: Artifact) -> str:
-        return self._storage.url_for(artifact.storage_uri)
+        token = self._artifact_token(artifact)
+        return f"/api/artifacts/{artifact.id}/content?token={token}"
 
     def url_for_key(self, storage_key: str) -> str:
         return self._storage.url_for(storage_key)
+
+    def read_artifact(self, db: Session, artifact_id: uuid.UUID, token: str) -> tuple[Artifact, bytes]:
+        artifact = db.get(Artifact, artifact_id)
+        if artifact is None:
+            raise ArtifactNotFoundError("Artifact not found.")
+        if not hmac.compare_digest(token, self._artifact_token(artifact)):
+            raise ArtifactAccessError("Invalid artifact access token.")
+        try:
+            return artifact, self._storage.read_bytes(artifact.storage_uri)
+        except FileNotFoundError:
+            direct_path = self._direct_path(artifact.storage_uri)
+            if direct_path is not None and direct_path.is_file():
+                return artifact, direct_path.read_bytes()
+            raise
+
+    def _direct_path(self, storage_uri: str) -> Path | None:
+        if storage_uri.startswith("file://"):
+            return Path(unquote(urlparse(storage_uri).path))
+        path = Path(storage_uri)
+        return path if path.is_absolute() else None
+
+    def _artifact_token(self, artifact: Artifact) -> str:
+        payload = f"{artifact.id}:{artifact.storage_uri}".encode("utf-8")
+        return hmac.new(self._access_secret.encode("utf-8"), payload, hashlib.sha256).hexdigest()
+
+
+class ArtifactNotFoundError(Exception):
+    pass
+
+
+class ArtifactAccessError(Exception):
+    pass

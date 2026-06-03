@@ -1,7 +1,9 @@
 from __future__ import annotations
 
+import json
 import uuid
 from datetime import datetime, timezone
+from pathlib import Path
 from typing import Any
 
 from sqlalchemy.orm import Session
@@ -57,6 +59,7 @@ class ReviewService:
             )
             db.add(review)
             db.flush()
+        self._apply_suggested_markers(review, bundle)
 
         validation = self._validate_review(review, bundle, require_markers=True)
         review.validation_json = validation.model_dump()
@@ -114,6 +117,9 @@ class ReviewService:
             blocking_errors=list(result.blocking_errors),
             warnings=list(result.warnings),
             checklist=list(result.checklist),
+            error_cells=list(result.error_cells),
+            warning_short_cells=list(result.warning_short_cells),
+            warning_long_cells=list(result.warning_long_cells),
             approval_allowed=result.approved and not result.blocking_errors,
         )
         review.validation_json = validation.model_dump()
@@ -262,8 +268,83 @@ class ReviewService:
             blocking_errors=list(result.blocking_errors),
             warnings=list(result.warnings),
             checklist=list(result.checklist),
+            error_cells=list(result.error_cells),
+            warning_short_cells=list(result.warning_short_cells),
+            warning_long_cells=list(result.warning_long_cells),
             approval_allowed=not result.blocking_errors,
         )
+
+    def _apply_suggested_markers(self, review: Review, bundle: Artifact) -> None:
+        if review.main_entry_json is not None and review.electric_board_json is not None:
+            return
+
+        main_entry, electric_board = self._suggest_markers(bundle)
+        if review.main_entry_json is None:
+            review.main_entry_json = main_entry
+        if review.electric_board_json is None:
+            review.electric_board_json = electric_board
+
+    def _suggest_markers(self, bundle: Artifact) -> tuple[list[int] | None, list[int] | None]:
+        path = Path(bundle.storage_uri)
+        if not path.is_file():
+            return None, None
+
+        try:
+            payload = json.loads(path.read_text(encoding="utf-8"))
+        except (OSError, json.JSONDecodeError):
+            return None, None
+
+        struct = payload.get("struct")
+        if not isinstance(struct, list) or not struct:
+            return None, None
+
+        height = len(struct)
+        width = max((len(row) for row in struct if isinstance(row, list)), default=0)
+
+        def value_at(row: int, col: int) -> int | None:
+            if row < 0 or row >= height:
+                return None
+            values = struct[row]
+            if not isinstance(values, list) or col < 0 or col >= len(values):
+                return None
+            try:
+                return int(values[col])
+            except (TypeError, ValueError):
+                return None
+
+        def touches_exterior(row: int, col: int) -> bool:
+            return any(
+                value_at(row + dr, col + dc) == 0
+                for dr, dc in ((-1, 0), (1, 0), (0, -1), (0, 1))
+            )
+
+        door_candidates: list[list[int]] = []
+        interior_candidates: list[list[int]] = []
+        for row, values in enumerate(struct):
+            if not isinstance(values, list):
+                continue
+            for col, raw in enumerate(values):
+                try:
+                    value = int(raw)
+                except (TypeError, ValueError):
+                    continue
+                if value == 3:
+                    door_candidates.append([row, col])
+                elif value == 4:
+                    interior_candidates.append([row, col])
+
+        main_entry = next(
+            (candidate for candidate in door_candidates if touches_exterior(candidate[0], candidate[1])),
+            door_candidates[0] if door_candidates else None,
+        )
+        center_row = height / 2
+        center_col = width / 2
+        electric_board = min(
+            interior_candidates,
+            key=lambda cell: abs(cell[0] - center_row) + abs(cell[1] - center_col),
+            default=None,
+        )
+        return main_entry, electric_board
 
     def _response(
         self,
@@ -296,6 +377,7 @@ class ReviewService:
             validation=validation,
             artifacts=ReviewArtifactRefs(
                 review_bundle_artifact_id=bundle.id,
+                review_bundle_url=artifacts.public_url(bundle),
                 review_preview_url=artifacts.public_url(preview) if preview else None,
                 approved_artifact_id=review.approved_artifact_id,
                 corrected_preview_url=artifacts.public_url(corrected) if corrected else None,

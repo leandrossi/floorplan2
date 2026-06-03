@@ -11,7 +11,7 @@ from app.services.artifact_service import ArtifactService
 from app.services.event_service import EventService
 from app.services.planner_orchestrator import PlannerOrchestrator
 from app.services.project_service import ProjectService
-from app.services.review_service import ReviewService
+from app.services.review_service import ReviewNotReadyError, ReviewService
 
 
 SECURITY_LEVELS = ("basic", "recommended", "maximum")
@@ -184,15 +184,33 @@ class ProposalService:
         artifacts: ArtifactService,
     ) -> ProposalListResponse:
         project = self._projects.get(db, project_id)
+        try:
+            review = self._reviews.latest_approved(db, project_id)
+        except ReviewNotReadyError:
+            return ProposalListResponse(project_id=project_id, proposals=[])
+
         proposals = (
             db.query(Proposal)
-            .filter(Proposal.project_id == project_id, Proposal.status == "ready")
-            .order_by(Proposal.created_at.asc())
+            .filter(
+                Proposal.project_id == project_id,
+                Proposal.review_id == review.id,
+                Proposal.status == "ready",
+            )
+            .order_by(Proposal.created_at.desc())
             .all()
         )
+        proposals_by_level = self._one_proposal_per_level(proposals, project.selected_proposal_id)
+        ordered_proposals = [
+            proposals_by_level[level]
+            for level in SECURITY_LEVELS
+            if level in proposals_by_level
+        ]
         return ProposalListResponse(
             project_id=project_id,
-            proposals=[self._card(db, proposal, artifacts, project.selected_proposal_id) for proposal in proposals],
+            proposals=[
+                self._card(db, proposal, artifacts, project.selected_proposal_id)
+                for proposal in ordered_proposals
+            ],
         )
 
     def select(
@@ -253,6 +271,19 @@ class ProposalService:
             .first()
         )
 
+    def _one_proposal_per_level(
+        self,
+        proposals: list[Proposal],
+        selected_proposal_id: uuid.UUID | None,
+    ) -> dict[str, Proposal]:
+        proposals_by_level: dict[str, Proposal] = {}
+        for proposal in proposals:
+            if proposal.security_level not in SECURITY_LEVELS:
+                continue
+            if proposal.security_level not in proposals_by_level or proposal.id == selected_proposal_id:
+                proposals_by_level[proposal.security_level] = proposal
+        return proposals_by_level
+
     def _card(
         self,
         db: Session,
@@ -270,7 +301,10 @@ class ProposalService:
             positioning_text=POSITIONING_TEXT[proposal.security_level],
             simple_explanation=self._simple_explanation(proposal),
             device_counts=proposal.device_counts_json or {},
+            devices=proposal.devices_json or [],
             total_devices=proposal.total_devices,
+            grid_h=proposal.grid_h,
+            grid_w=proposal.grid_w,
             overlay_url=artifacts.public_url(overlay) if overlay else None,
             is_recommended=proposal.security_level == "recommended",
             is_selected=selected_proposal_id == proposal.id,

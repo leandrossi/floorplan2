@@ -55,16 +55,28 @@ export type Review = {
   validation: {
     blocking_errors: string[];
     warnings: string[];
-    checklist: Array<Record<string, unknown>>;
+    checklist: ReviewValidationItem[];
+    error_cells?: number[][];
+    warning_short_cells?: number[][];
+    warning_long_cells?: number[][];
     approval_allowed: boolean;
   };
   artifacts: {
     review_bundle_artifact_id: UUID | null;
+    review_bundle_url: string | null;
     review_preview_url: string | null;
     approved_artifact_id: UUID | null;
     corrected_preview_url: string | null;
   };
   approved_at: string | null;
+};
+
+export type ReviewValidationItem = {
+  id: string;
+  label: string;
+  ok: boolean;
+  blocks_proposal: boolean;
+  detail?: string | null;
 };
 
 export type Risk = {
@@ -86,10 +98,23 @@ export type Proposal = {
   positioning_text: string | null;
   simple_explanation: string | null;
   device_counts: Record<string, number>;
+  devices: ProposalDevice[];
   total_devices: number;
+  grid_h: number;
+  grid_w: number;
   overlay_url: string | null;
   is_recommended: boolean;
   is_selected: boolean;
+};
+
+export type ProposalDevice = {
+  id?: string;
+  type?: string;
+  device_type?: string;
+  label?: string;
+  cell?: number[];
+  room_id?: string | null;
+  reasons?: string[];
 };
 
 export type ProposalList = {
@@ -220,9 +245,24 @@ export type AdminArtifact = {
   planner_run_id: UUID | null;
   kind: string;
   storage_uri: string;
+  url: string;
   mime_type: string | null;
   metadata: Record<string, unknown> | null;
   created_at: string;
+};
+
+export type AdminFloorplanLink = {
+  artifact_id: UUID;
+  label: string;
+  kind: string;
+  url: string;
+  mime_type: string | null;
+};
+
+export type AdminOrderFloorplans = {
+  original: AdminFloorplanLink | null;
+  corrected: AdminFloorplanLink | null;
+  final_with_devices: AdminFloorplanLink | null;
 };
 
 export type AdminUpload = {
@@ -318,6 +358,7 @@ export type AdminOrderDetail = AdminOrderSummary & {
   payment_provider_reference: string;
   property: AdminProperty;
   line_items: KitLineItem[];
+  floorplans: AdminOrderFloorplans;
   artifacts: AdminArtifact[];
   email_attempts: EmailAttempt[];
 };
@@ -348,4 +389,51 @@ export type AdminProjectDetail = AdminProjectSummary & {
   proposals: AdminProposal[];
   checkout_sessions: AdminCheckoutSession[];
   email_attempts: EmailAttempt[];
+};
+
+export type AdminCatalogPrice = {
+  price_catalog_item_id: UUID;
+  product_id: UUID;
+  currency: string;
+  unit_price_cents: number;
+  effective_from: string;
+  effective_to: string | null;
+  active: boolean;
+  created_at: string;
+  updated_at: string;
+};
+
+export type AdminCatalogProduct = {
+  product_id: UUID;
+  sku: string;
+  device_type: string;
+  name: string;
+  description: string | null;
+  category: string;
+  active: boolean;
+  active_prices: AdminCatalogPrice[];
+  latest_price: AdminCatalogPrice | null;
+  catalog_status: string;
+  created_at: string;
+  updated_at: string;
+};
+
+export type AdminCatalogIssue = {
+  severity: string;
+  code: string;
+  message: string;
+  product_id: UUID | null;
+  device_type: string | null;
+};
+
+export type AdminCatalog = {
+  products: AdminCatalogProduct[];
+  issues: AdminCatalogIssue[];
+};
+
+export type AdminFulfillmentOrder = AdminOrderSummary & {
+  property: AdminProperty;
+  line_items: KitLineItem[];
+  checkout_session_id: UUID;
+  kit_price_snapshot_id: UUID;
 };

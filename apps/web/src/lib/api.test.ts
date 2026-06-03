@@ -86,6 +86,28 @@ describe("ApiClient", () => {
     await expect(client.trackEvent("web_test")).resolves.toBeUndefined();
   });
 
+  it("can request regenerated risk overlays", async () => {
+    const fetcher = vi.fn().mockResolvedValue(
+      jsonResponse({
+        status: "ready",
+        review_id: "review-1",
+        artifact_id: "artifact-1",
+        summary_text: "Ready.",
+        risk_overlay_url: "/storage/risk.png",
+        legend: [],
+        details: [],
+      }),
+    );
+    const client = new ApiClient({ baseUrl: "http://api.test/api", fetcher });
+
+    await client.generateRisk("project-1", { regenerate: true });
+
+    expect(fetcher).toHaveBeenCalledWith(
+      "http://api.test/api/projects/project-1/risk?regenerate=true",
+      expect.objectContaining({ method: "POST" }),
+    );
+  });
+
   it("sends the admin token for admin requests", async () => {
     const fetcher = vi.fn().mockResolvedValue(jsonResponse({ orders: [] }));
     const client = new ApiClient({ baseUrl: "http://api.test/api", fetcher });
@@ -95,5 +117,23 @@ describe("ApiClient", () => {
     const headers = fetcher.mock.calls[0][1].headers as Headers;
     expect(fetcher).toHaveBeenCalledWith("http://api.test/api/admin/orders", expect.any(Object));
     expect(headers.get("X-Admin-Token")).toBe("secret-admin");
+  });
+
+  it("creates catalog prices through protected admin endpoints", async () => {
+    const fetcher = vi.fn().mockResolvedValue(jsonResponse({ product_id: "product-1" }));
+    const client = new ApiClient({ baseUrl: "http://api.test/api", fetcher });
+
+    await client.createAdminCatalogPrice("secret-admin", "product-1", {
+      currency: "EUR",
+      unit_price_cents: 20900,
+    });
+
+    const headers = fetcher.mock.calls[0][1].headers as Headers;
+    expect(fetcher).toHaveBeenCalledWith("http://api.test/api/admin/catalog/products/product-1/prices", expect.any(Object));
+    expect(headers.get("X-Admin-Token")).toBe("secret-admin");
+    expect(JSON.parse(fetcher.mock.calls[0][1].body as string)).toEqual({
+      currency: "EUR",
+      unit_price_cents: 20900,
+    });
   });
 });

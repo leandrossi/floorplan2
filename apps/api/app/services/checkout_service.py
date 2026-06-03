@@ -70,12 +70,16 @@ class CheckoutService:
         snapshot = db.get(KitPriceSnapshot, body.kit_price_snapshot_id)
         if snapshot is None or snapshot.project_id != project.id:
             raise CheckoutNotFoundError("Kit price snapshot not found for project.")
-        if snapshot.status != "draft":
+        if snapshot.status not in {"draft", "checkout_started"}:
             raise CheckoutError(f"Snapshot status is {snapshot.status}.")
         if self._is_expired(snapshot.expires_at):
             snapshot.status = "expired"
             self._record_event(db, "checkout_blocked", project_id=project.id, reason="snapshot_expired")
             raise CheckoutError("Price snapshot expired.")
+        if snapshot.status == "checkout_started":
+            existing_checkout = self._latest_reusable_checkout(db, snapshot.id)
+            if existing_checkout is not None:
+                return self._checkout_response(existing_checkout)
 
         customer = self._upsert_customer(db, project, body)
         prop = self._upsert_property(db, project, customer, body.property)
@@ -525,6 +529,17 @@ class CheckoutService:
 
     def _order_for_checkout(self, db: Session, checkout_session_id: uuid.UUID) -> Order | None:
         return db.query(Order).filter(Order.checkout_session_id == checkout_session_id).one_or_none()
+
+    def _latest_reusable_checkout(self, db: Session, snapshot_id: uuid.UUID) -> CheckoutSession | None:
+        return (
+            db.query(CheckoutSession)
+            .filter(
+                CheckoutSession.kit_price_snapshot_id == snapshot_id,
+                CheckoutSession.status == "created",
+            )
+            .order_by(CheckoutSession.created_at.desc())
+            .first()
+        )
 
     def _already_processed(self, checkout: CheckoutSession, event_id: str) -> bool:
         return event_id in (checkout.provider_event_ids_json or [])

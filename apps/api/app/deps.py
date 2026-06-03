@@ -8,9 +8,10 @@ from pathlib import Path
 from fastapi import Depends, Header, HTTPException, status
 from sqlalchemy.orm import Session
 
-from app.adapters.email import LoggingEmailAdapter
-from app.adapters.payment import ManualPaymentAdapter
+from app.adapters.email import EmailAdapter, LoggingEmailAdapter, SmtpEmailAdapter
+from app.adapters.payment import ManualPaymentAdapter, PaymentAdapter, StripePaymentAdapter
 from app.adapters.storage.local import LocalStorageAdapter
+from app.adapters.storage.s3 import S3StorageAdapter
 from app.config import get_settings
 from app.db.session import get_db
 from app.services.artifact_service import ArtifactService
@@ -41,17 +42,44 @@ def get_storage_root() -> Path:
     return root
 
 
-def get_storage() -> LocalStorageAdapter:
+def get_storage():
+    cfg = get_settings()
+    if cfg.storage_provider == "s3":
+        return S3StorageAdapter(
+            bucket=cfg.s3_bucket or "",
+            region=cfg.s3_region,
+            endpoint_url=cfg.s3_endpoint_url,
+            access_key_id=cfg.s3_access_key_id or "",
+            secret_access_key=cfg.s3_secret_access_key or "",
+            force_path_style=cfg.s3_force_path_style,
+        )
     return LocalStorageAdapter(get_storage_root())
 
 
-def get_payment_adapter() -> ManualPaymentAdapter:
+def get_payment_adapter() -> PaymentAdapter:
     cfg = get_settings()
+    if cfg.payment_provider == "stripe":
+        return StripePaymentAdapter(
+            secret_key=cfg.stripe_secret_key or "",
+            webhook_secret=cfg.stripe_webhook_secret or "",
+            success_url=cfg.payment_success_url,
+            cancel_url=cfg.payment_cancel_url,
+        )
     return ManualPaymentAdapter(webhook_secret=cfg.payment_webhook_secret)
 
 
-def get_email_adapter() -> LoggingEmailAdapter:
+def get_email_adapter() -> EmailAdapter:
     cfg = get_settings()
+    if cfg.email_provider == "smtp":
+        return SmtpEmailAdapter(
+            host=cfg.smtp_host or "",
+            port=cfg.smtp_port,
+            username=cfg.smtp_username or "",
+            password=cfg.smtp_password or "",
+            from_address=cfg.email_from_address,
+            reply_to=cfg.email_reply_to,
+            use_tls=cfg.smtp_use_tls,
+        )
     return LoggingEmailAdapter(fail_sends=cfg.logging_email_fail_sends)
 
 
@@ -59,12 +87,12 @@ def get_project_service() -> ProjectService:
     return ProjectService()
 
 
-def get_artifact_service(storage: LocalStorageAdapter = Depends(get_storage)) -> ArtifactService:
-    return ArtifactService(storage)
+def get_artifact_service(storage=Depends(get_storage)) -> ArtifactService:
+    return ArtifactService(storage, access_secret=get_settings().artifact_access_secret)
 
 
 def get_upload_service(
-    storage: LocalStorageAdapter = Depends(get_storage),
+    storage=Depends(get_storage),
     project_service: ProjectService = Depends(get_project_service),
     artifact_service: ArtifactService = Depends(get_artifact_service),
 ) -> UploadService:
@@ -120,8 +148,8 @@ def get_pricing_service(
 
 
 def get_checkout_service(
-    payment_adapter: ManualPaymentAdapter = Depends(get_payment_adapter),
-    email_adapter: LoggingEmailAdapter = Depends(get_email_adapter),
+    payment_adapter: PaymentAdapter = Depends(get_payment_adapter),
+    email_adapter: EmailAdapter = Depends(get_email_adapter),
     event_service: EventService = Depends(get_event_service),
 ) -> CheckoutService:
     return CheckoutService(payment_adapter, email_adapter, event_service)
@@ -130,8 +158,9 @@ def get_checkout_service(
 def get_admin_service(
     checkout_service: CheckoutService = Depends(get_checkout_service),
     event_service: EventService = Depends(get_event_service),
+    artifact_service: ArtifactService = Depends(get_artifact_service),
 ) -> AdminService:
-    return AdminService(checkout_service, event_service)
+    return AdminService(checkout_service, event_service, artifact_service)
 
 
 def require_admin(x_admin_token: str | None = Header(default=None, alias="X-Admin-Token")) -> AdminActor:

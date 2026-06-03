@@ -158,11 +158,18 @@ def fake_orchestrator() -> PlannerOrchestrator:
             "optimal": {"panel": 1, "keyboard": 1, "magnetic": 2},
             "max": {"panel": 1, "keyboard": 1, "magnetic": 2, "pir": 2},
         }[security_level]
-        devices = [
-            {"type": device_type, "label": f"{device_type} {idx + 1}"}
-            for device_type, quantity in counts.items()
-            for idx in range(quantity)
-        ]
+        devices = []
+        for device_type, quantity in counts.items():
+            for idx in range(quantity):
+                device_idx = len(devices)
+                devices.append(
+                    {
+                        "id": f"{device_type}_{idx + 1}",
+                        "device_type": device_type,
+                        "label": f"{device_type} {idx + 1}",
+                        "cell": [device_idx % 10, (device_idx + 1) % 12],
+                    }
+                )
         return ProposalBuildResult(
             security_level=security_level,
             devices=devices,

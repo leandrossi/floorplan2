@@ -6,6 +6,7 @@ from app.adapters.payment.base import (
     VerifiedPaymentEvent,
 )
 from app.adapters.payment.manual import ManualPaymentAdapter
+from app.adapters.payment.stripe import StripePaymentAdapter
 
 __all__ = [
     "CheckoutSessionRequest",
@@ -13,5 +14,6 @@ __all__ = [
     "ManualPaymentAdapter",
     "PaymentAdapter",
     "PaymentWebhookVerificationError",
+    "StripePaymentAdapter",
     "VerifiedPaymentEvent",
 ]

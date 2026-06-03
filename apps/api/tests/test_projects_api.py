@@ -1,3 +1,9 @@
+from sqlalchemy.exc import OperationalError
+
+from app.db.session import get_db
+from app.main import app
+
+
 def test_create_and_get_project(client) -> None:
     created = client.post(
         "/api/projects",
@@ -30,3 +36,33 @@ def test_save_qualification(client) -> None:
     body = updated.json()
     assert body["status"] == "qualified"
     assert body["qualification"]["city_area"] == "Lisbon"
+
+
+def test_create_project_returns_service_unavailable_when_database_is_down(client) -> None:
+    original_override = app.dependency_overrides[get_db]
+
+    class UnavailableDb:
+        def add(self, _row) -> None:
+            pass
+
+        def flush(self) -> None:
+            raise OperationalError("INSERT", {}, Exception("connection refused"))
+
+    def unavailable_db():
+        yield UnavailableDb()
+
+    app.dependency_overrides[get_db] = unavailable_db
+    try:
+        response = client.post(
+            "/api/projects",
+            headers={"origin": "http://localhost:3000"},
+            json={"entry_context": "self_serve"},
+        )
+    finally:
+        app.dependency_overrides[get_db] = original_override
+
+    assert response.status_code == 503
+    assert response.json() == {
+        "detail": "Database is unavailable. Check DATABASE_URL and ensure Postgres is running.",
+    }
+    assert response.headers["access-control-allow-origin"] == "http://localhost:3000"

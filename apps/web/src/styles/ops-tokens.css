@@ -1,0 +1,23 @@
+/* Officina Chiara ops palette — scoped to wizard shell (mirrors Admin.module.css .shell) */
+.wizardShell {
+  --ops-blue: #1858d8;
+  --ops-blue-dark: #103e9d;
+  --ops-blue-soft: #e7efff;
+  --ops-ink: #171b22;
+  --ops-graphite: #3d4652;
+  --ops-muted: #6f7681;
+  --ops-rule: rgba(31, 39, 52, 0.16);
+  --ops-rule-strong: rgba(31, 39, 52, 0.32);
+  --ops-paper: rgba(255, 253, 248, 0.92);
+  --ops-panel: rgba(253, 251, 246, 0.98);
+  --ops-panel-soft: #f0f3f7;
+  --ops-olive: #6f7c55;
+  --ops-terracotta: #b84a32;
+  --primary: var(--ops-blue);
+  --primary-dark: var(--ops-blue-dark);
+  --foreground: var(--ops-ink);
+  --muted: var(--ops-muted);
+  --border: var(--ops-rule);
+  --card: var(--ops-panel);
+  --background: #f7f5ef;
+}

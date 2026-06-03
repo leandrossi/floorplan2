@@ -9,12 +9,11 @@ from domain.contracts import RiskViewModel
 from infrastructure.artifact_store import ArtifactStore
 from infrastructure.review_bundle_adapter import ReviewBundleAdapter
 from review_bundle_io import apply_struct_patches, load_approved
-from ui.components.plan_canvas import overlay_marker_icons
+from ui.components.plan_canvas import overlay_marker_dots
 from ui_components import alpha_blend, compute_pre_suppression_red_mask, rgb_from_struct, upscale_rgb
 
 FIXED_RISK_LEVEL = "optimal"
 RISK_RENDER_WIDTH = 1800
-RISK_ICON_SIZE_PX = 20
 
 
 def _expand_mask(mask: np.ndarray, radius: int) -> np.ndarray:
@@ -76,13 +75,12 @@ class RiskService:
 
         base_rgb_native = rgb_from_struct(effective_struct)
         base_rgb = upscale_rgb(base_rgb_native, RISK_RENDER_WIDTH)
-        base_rgb = overlay_marker_icons(
+        base_rgb = overlay_marker_dots(
             base_rgb,
             grid_h=effective_struct.shape[0],
             grid_w=effective_struct.shape[1],
             main_entry=main_entry,
             electric_board=electric_board,
-            icon_size_px=RISK_ICON_SIZE_PX,
         )
         base_plan_path = self.artifact_store.write_rgb_image(output_path.parent / "risk_base_plan.png", base_rgb)
 
@@ -102,20 +100,19 @@ class RiskService:
                 medium_mask = _expand_mask(red_mask_up, radius=16) & ~red_mask_up
                 risk_rgb = alpha_blend(risk_rgb, medium_mask, (247, 179, 194), alpha=0.34)
                 risk_rgb = alpha_blend(risk_rgb, red_mask_up, (232, 93, 117), alpha=0.55)
-                risk_rgb = overlay_marker_icons(
+                risk_rgb = overlay_marker_dots(
                     risk_rgb,
                     grid_h=effective_struct.shape[0],
                     grid_w=effective_struct.shape[1],
                     main_entry=main_entry,
                     electric_board=electric_board,
-                    icon_size_px=RISK_ICON_SIZE_PX,
                 )
         risk_overlay_path = self.artifact_store.write_rgb_image(output_path, risk_rgb)
 
         if red_cells > 0:
             summary = (
                 "We identified the most exposed areas based on access routes and circulation inside the home. "
-                "This baseline diagnosis is set—next, we'll show you different ways to cover these zones."
+                "This baseline diagnosis is set. Next, we'll show you different ways to cover these zones."
             )
             details = [
                 "Most exposed zones detected.",

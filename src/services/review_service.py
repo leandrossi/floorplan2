@@ -101,6 +101,9 @@ class ReviewService:
             "warnings": warnings,
         }
 
+    def _cell_list(self, cells: set[tuple[int, int]]) -> list[list[int]]:
+        return [[int(row), int(col)] for row, col in sorted(cells)]
+
     def approve(
         self,
         *,
@@ -137,6 +140,9 @@ class ReviewService:
                     }
                     for item in validation["checklist"]
                 ],
+                error_cells=self._cell_list(validation["error_cells"]),
+                warning_short_cells=self._cell_list(validation["warning_short_cells"]),
+                warning_long_cells=self._cell_list(validation["warning_long_cells"]),
             )
 
         effective_struct = validation["effective_struct"]
@@ -172,4 +178,7 @@ class ReviewService:
                 }
                 for item in validation["checklist"]
             ],
+            error_cells=self._cell_list(validation["error_cells"]),
+            warning_short_cells=self._cell_list(validation["warning_short_cells"]),
+            warning_long_cells=self._cell_list(validation["warning_long_cells"]),
         )

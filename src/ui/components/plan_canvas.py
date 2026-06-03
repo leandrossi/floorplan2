@@ -167,6 +167,54 @@ def overlay_marker_icons(
     return np.asarray(base.convert("RGB"))
 
 
+def overlay_marker_dots(
+    image_rgb: np.ndarray,
+    *,
+    grid_h: int,
+    grid_w: int,
+    main_entry: list[int] | None,
+    electric_board: list[int] | None,
+    dot_radius_px: int | None = None,
+) -> np.ndarray:
+    if image_rgb.ndim != 3 or image_rgb.shape[2] != 3 or grid_h <= 0 or grid_w <= 0:
+        return image_rgb
+
+    base = Image.fromarray(image_rgb, mode="RGB").convert("RGBA")
+    draw = ImageDraw.Draw(base, mode="RGBA")
+    scale_x = base.width / float(grid_w)
+    scale_y = base.height / float(grid_h)
+    radius = int(dot_radius_px) if dot_radius_px is not None else max(10, min(28, int(min(scale_x, scale_y) * 0.46)))
+    outline_width = max(2, radius // 4)
+
+    def draw_dot(marker: list[int] | None, fill: tuple[int, int, int]) -> None:
+        if marker is None or len(marker) != 2:
+            return
+        row = int(marker[0])
+        col = int(marker[1])
+        if not (0 <= row < grid_h and 0 <= col < grid_w):
+            return
+        center_x = int(round((col + 0.5) * scale_x))
+        center_y = int(round((row + 0.5) * scale_y))
+        shadow = (
+            center_x - radius - 2,
+            center_y - radius - 2,
+            center_x + radius + 2,
+            center_y + radius + 2,
+        )
+        bbox = (
+            center_x - radius,
+            center_y - radius,
+            center_x + radius,
+            center_y + radius,
+        )
+        draw.ellipse(shadow, fill=(15, 23, 42, 45))
+        draw.ellipse(bbox, fill=(*fill, 255), outline=(255, 255, 255, 255), width=outline_width)
+
+    draw_dot(main_entry, (239, 68, 68))
+    draw_dot(electric_board, (37, 99, 235))
+    return np.asarray(base.convert("RGB"))
+
+
 def marker_legend_icon(kind: str, *, size: int = 22) -> np.ndarray:
     return _build_marker_icon(kind, size)
 

@@ -37,10 +37,10 @@ export function CheckoutReturnPage() {
       <Card className={styles.confirmation}>
         <div>
           <div className={styles.eyebrow}>Checkout return</div>
-          <h1>Confirming payment</h1>
+          <h1>Confirming your demo checkout</h1>
           <p className={styles.muted}>
-            Provider redirects are not trusted as payment proof. This screen only links to confirmation after
-            the backend has a paid order.
+            We are checking the checkout status. In demo mode this can stay pending because no real card payment is
+            processed.
           </p>
         </div>
         {error ? <Alert tone="danger">{error}</Alert> : null}
@@ -52,7 +52,7 @@ export function CheckoutReturnPage() {
             </Alert>
           ) : (
             <Alert tone={status.status === "failed" ? "danger" : "info"}>
-              Checkout status: {status.status}. {status.failure_reason ?? "Waiting for verified webhook."}
+              Checkout status: {status.status}. {status.failure_reason ?? "Demo checkout is waiting for approval."}
             </Alert>
           )
         ) : null}

@@ -142,6 +142,19 @@ def test_checkout_session_uses_backend_snapshot_total(client, db_session) -> Non
     assert checkout["checkout_url"].startswith("manual://checkout/")
 
 
+def test_checkout_session_reuses_started_snapshot(client, db_session) -> None:
+    project_id, snapshot, checkout = _create_checkout(client, db_session)
+
+    retry = client.post(
+        "/api/checkout-sessions",
+        json=_checkout_payload(project_id, snapshot["kit_price_snapshot_id"]),
+    )
+
+    assert retry.status_code == 200
+    assert retry.json()["checkout_session_id"] == checkout["checkout_session_id"]
+    assert retry.json()["checkout_url"] == checkout["checkout_url"]
+
+
 def test_checkout_blocks_expired_price_snapshot(client, db_session) -> None:
     project_id, snapshot = _priced_snapshot(client, db_session)
     row = db_session.get(KitPriceSnapshot, UUID(snapshot["kit_price_snapshot_id"]))

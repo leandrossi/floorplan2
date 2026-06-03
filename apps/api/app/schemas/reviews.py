@@ -11,6 +11,9 @@ class ReviewValidationSummary(BaseModel):
     blocking_errors: list[str] = Field(default_factory=list)
     warnings: list[str] = Field(default_factory=list)
     checklist: list[dict[str, Any]] = Field(default_factory=list)
+    error_cells: list[list[int]] = Field(default_factory=list)
+    warning_short_cells: list[list[int]] = Field(default_factory=list)
+    warning_long_cells: list[list[int]] = Field(default_factory=list)
     approval_allowed: bool = False
 
 
@@ -22,6 +25,7 @@ class ReviewUpdateRequest(BaseModel):
 
 class ReviewArtifactRefs(BaseModel):
     review_bundle_artifact_id: UUID | None = None
+    review_bundle_url: str | None = None
     review_preview_url: str | None = None
     approved_artifact_id: UUID | None = None
     corrected_preview_url: str | None = None

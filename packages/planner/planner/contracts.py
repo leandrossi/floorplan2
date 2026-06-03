@@ -55,6 +55,9 @@ class ReviewValidationResult:
     blocking_errors: list[str] = field(default_factory=list)
     warnings: list[str] = field(default_factory=list)
     checklist: list[dict[str, Any]] = field(default_factory=list)
+    error_cells: list[list[int]] = field(default_factory=list)
+    warning_short_cells: list[list[int]] = field(default_factory=list)
+    warning_long_cells: list[list[int]] = field(default_factory=list)
 
 
 @dataclass(frozen=True)
@@ -77,6 +80,9 @@ class ReviewApprovalResult:
     blocking_errors: list[str] = field(default_factory=list)
     warnings: list[str] = field(default_factory=list)
     checklist: list[dict[str, Any]] = field(default_factory=list)
+    error_cells: list[list[int]] = field(default_factory=list)
+    warning_short_cells: list[list[int]] = field(default_factory=list)
+    warning_long_cells: list[list[int]] = field(default_factory=list)
 
 
 @dataclass(frozen=True)

@@ -1,12 +1,18 @@
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { AdminOrderDetailPage, AdminOrdersPage } from "./AdminPages";
+import { AdminCatalogPage, AdminFulfillmentPage, AdminOrderDetailPage, AdminOrdersPage, AdminProjectDetailPage } from "./AdminPages";
 
 const adminApi = vi.hoisted(() => ({
   listAdminOrders: vi.fn(),
+  listAdminFulfillmentOrders: vi.fn(),
   getAdminOrder: vi.fn(),
+  getAdminProject: vi.fn(),
   updateAdminFulfillment: vi.fn(),
   resendAdminOrderConfirmation: vi.fn(),
+  listAdminCatalog: vi.fn(),
+  createAdminCatalogProduct: vi.fn(),
+  updateAdminCatalogProduct: vi.fn(),
+  createAdminCatalogPrice: vi.fn(),
 }));
 
 vi.mock("@/lib/api", () => ({ api: adminApi }));
@@ -75,11 +81,35 @@ const orderDetail = {
       planner_run_id: "run-1",
       kind: "proposal_report",
       storage_uri: "local://proposal.json",
+      url: "/api/artifacts/artifact-1/content?token=report",
       mime_type: "application/json",
       metadata: null,
       created_at: "2026-05-22T12:00:00Z",
     },
   ],
+  floorplans: {
+    original: {
+      artifact_id: "artifact-original",
+      label: "Original floorplan",
+      kind: "upload",
+      url: "/api/artifacts/artifact-original/content?token=original",
+      mime_type: "image/png",
+    },
+    corrected: {
+      artifact_id: "artifact-corrected",
+      label: "Client-corrected floorplan",
+      kind: "corrected_preview",
+      url: "/api/artifacts/artifact-corrected/content?token=corrected",
+      mime_type: "image/png",
+    },
+    final_with_devices: {
+      artifact_id: "artifact-final",
+      label: "Approved device plan",
+      kind: "proposal_overlay",
+      url: "/api/artifacts/artifact-final/content?token=final",
+      mime_type: "image/png",
+    },
+  },
   email_attempts: [
     {
       email_id: "email-1",
@@ -95,6 +125,97 @@ const orderDetail = {
       created_at: "2026-05-22T12:00:00Z",
     },
   ],
+};
+
+const fulfillmentOrder = {
+  ...orderSummary,
+  checkout_session_id: "checkout-1",
+  kit_price_snapshot_id: "snapshot-1",
+  property: orderDetail.property,
+  line_items: orderDetail.line_items,
+};
+
+const projectDetail = {
+  project_id: "project-1",
+  status: "priced",
+  current_step: "checkout",
+  entry_context: "self_serve",
+  selected_proposal_id: null,
+  selected_security_level: null,
+  created_at: "2026-05-22T12:00:00Z",
+  updated_at: "2026-05-22T12:00:00Z",
+  customer: orderSummary.customer,
+  property: orderDetail.property,
+  latest_upload: null,
+  latest_planner_run: null,
+  proposal_count: 2,
+  latest_checkout_session: null,
+  order: null,
+  uploads: [],
+  planner_runs: [],
+  artifacts: [],
+  review: null,
+  proposals: [
+    {
+      proposal_id: "proposal-1",
+      planner_run_id: "run-1",
+      review_id: "review-1",
+      security_level: "basic",
+      status: "ready",
+      summary_text: null,
+      device_counts: {},
+      total_devices: 8,
+      overlay_artifact_id: null,
+      proposal_artifact_id: null,
+      report_artifact_id: null,
+      error_message: null,
+      created_at: "2026-05-22T12:00:00Z",
+    },
+    {
+      proposal_id: "proposal-2",
+      planner_run_id: "run-1",
+      review_id: "review-1",
+      security_level: "basic",
+      status: "ready",
+      summary_text: null,
+      device_counts: {},
+      total_devices: 8,
+      overlay_artifact_id: null,
+      proposal_artifact_id: null,
+      report_artifact_id: null,
+      error_message: null,
+      created_at: "2026-05-22T12:00:00Z",
+    },
+  ],
+  checkout_sessions: [],
+  email_attempts: [],
+};
+
+const catalogProduct = {
+  product_id: "product-1",
+  sku: "DEV-PANEL-001",
+  device_type: "panel",
+  name: "Alarm panel",
+  description: null,
+  category: "control",
+  active: true,
+  active_prices: [
+    {
+      price_catalog_item_id: "price-1",
+      product_id: "product-1",
+      currency: "EUR",
+      unit_price_cents: 19900,
+      effective_from: "2026-01-01T00:00:00Z",
+      effective_to: null,
+      active: true,
+      created_at: "2026-05-22T12:00:00Z",
+      updated_at: "2026-05-22T12:00:00Z",
+    },
+  ],
+  latest_price: null,
+  catalog_status: "ready",
+  created_at: "2026-05-22T12:00:00Z",
+  updated_at: "2026-05-22T12:00:00Z",
 };
 
 describe("admin pages", () => {
@@ -135,6 +256,11 @@ describe("admin pages", () => {
     render(<AdminOrderDetailPage orderId="order-1" />);
 
     expect(await screen.findByText("configured to fail")).toBeInTheDocument();
+    expect(screen.getByText("Original plan").closest("a")).toHaveAttribute(
+      "href",
+      "http://localhost:8000/api/artifacts/artifact-original/content?token=original",
+    );
+    expect(screen.getByText("Final device plan").closest("a")).toHaveAttribute("target", "_blank");
     fireEvent.change(screen.getByLabelText("Status"), { target: { value: "scheduled" } });
     fireEvent.click(screen.getByText("Update status"));
     expect(await screen.findByText("Fulfillment updated from new to scheduled.")).toBeInTheDocument();
@@ -142,5 +268,60 @@ describe("admin pages", () => {
     fireEvent.click(screen.getByText("Resend confirmation"));
     await waitFor(() => expect(adminApi.resendAdminOrderConfirmation).toHaveBeenCalledWith("dev-admin-token", "order-1"));
     expect(await screen.findByText("Created sent email attempt for ada@example.test.")).toBeInTheDocument();
+  });
+
+  it("renders fulfillment orders with customer and kit items", async () => {
+    adminApi.listAdminFulfillmentOrders.mockResolvedValue({ orders: [fulfillmentOrder] });
+
+    render(<AdminFulfillmentPage />);
+
+    expect(await screen.findByText("ORD-1")).toBeInTheDocument();
+    expect(screen.getByText("Rua Teste 123")).toBeInTheDocument();
+    expect(screen.getByText("Alarm panel")).toBeInTheDocument();
+    expect(screen.getByText("x 1")).toBeInTheDocument();
+    expect(adminApi.listAdminFulfillmentOrders).toHaveBeenCalledWith("dev-admin-token", {
+      fulfillment_status: undefined,
+    });
+  });
+
+  it("renders duplicate project timeline labels without duplicate React keys", async () => {
+    const consoleError = vi.spyOn(console, "error").mockImplementation(() => {});
+    adminApi.getAdminProject.mockResolvedValue(projectDetail);
+
+    try {
+      render(<AdminProjectDetailPage projectId="project-1" />);
+
+      expect(await screen.findAllByText("basic · ready · 8 devices")).toHaveLength(2);
+      expect(consoleError.mock.calls.some((args) => args.join(" ").includes("Encountered two children with the same key"))).toBe(false);
+      expect(adminApi.getAdminProject).toHaveBeenCalledWith("dev-admin-token", "project-1");
+    } finally {
+      consoleError.mockRestore();
+    }
+  });
+
+  it("renders catalog and creates new prices", async () => {
+    adminApi.listAdminCatalog.mockResolvedValue({ products: [catalogProduct], issues: [] });
+    adminApi.createAdminCatalogPrice.mockResolvedValue({
+      ...catalogProduct,
+      active_prices: [{ ...catalogProduct.active_prices[0], unit_price_cents: 3000 }],
+    });
+
+    render(<AdminCatalogPage />);
+
+    expect(await screen.findByText("Alarm panel")).toBeInTheDocument();
+    expect(screen.getByText("\u20ac199,00")).toBeInTheDocument();
+    const priceInput = screen.getByLabelText("New price for DEV-PANEL-001");
+    expect(priceInput).toHaveAttribute("placeholder", "\u20ac30,00");
+    fireEvent.change(priceInput, { target: { value: "3000" } });
+    expect(priceInput).toHaveValue("\u20ac30,00");
+    fireEvent.click(screen.getByText("Save price"));
+
+    await waitFor(() =>
+      expect(adminApi.createAdminCatalogPrice).toHaveBeenCalledWith("dev-admin-token", "product-1", {
+        currency: "EUR",
+        unit_price_cents: 3000,
+      }),
+    );
+    expect(await screen.findByText("Price updated. Existing orders and price snapshots were not changed.")).toBeInTheDocument();
   });
 });

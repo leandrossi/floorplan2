@@ -7,6 +7,7 @@ from datetime import datetime, timezone
 from uuid import UUID
 
 from app.adapters.email import LoggingEmailAdapter
+from app.db.models.catalog import PriceCatalogItem, Product
 from app.db.models.checkout import Email
 from app.db.models.events import Event
 from app.db.models.pricing import KitPriceSnapshot
@@ -107,11 +108,11 @@ def _priced_assisted_project(client, db_session) -> tuple[str, dict]:
     return project_id, snapshot.json()
 
 
-def _checkout_link(client, project_id: str, snapshot_id: str) -> dict:
+def _checkout_link(client, project_id: str, snapshot_id: str | None = None) -> dict:
     response = client.post(
         f"/api/admin/projects/{project_id}/checkout-link",
         headers=ADMIN_HEADERS,
-        json={"kit_price_snapshot_id": snapshot_id},
+        json={"kit_price_snapshot_id": snapshot_id} if snapshot_id else {},
     )
     assert response.status_code == 200
     return response.json()["checkout"]
@@ -133,6 +134,56 @@ def test_admin_endpoints_require_token(client) -> None:
     assert client.get("/api/admin/projects").status_code == 401
 
 
+def test_admin_can_manage_catalog_products_and_prices(client, db_session) -> None:
+    seed_catalog(db_session)
+    db_session.commit()
+
+    listing = client.get("/api/admin/catalog", headers=ADMIN_HEADERS)
+    assert listing.status_code == 200
+    assert listing.json()["products"]
+
+    created = client.post(
+        "/api/admin/catalog/products",
+        headers=ADMIN_HEADERS,
+        json={
+            "sku": "TEST-GLASS-001",
+            "device_type": "glass_break",
+            "name": "Glass break sensor",
+            "description": "Acoustic glass break detector",
+            "category": "sensor",
+            "currency": "EUR",
+            "unit_price_cents": 4200,
+        },
+    )
+    assert created.status_code == 201
+    product = created.json()
+    assert product["catalog_status"] == "ready"
+    assert product["active_prices"][0]["unit_price_cents"] == 4200
+
+    repriced = client.post(
+        f"/api/admin/catalog/products/{product['product_id']}/prices",
+        headers=ADMIN_HEADERS,
+        json={"currency": "EUR", "unit_price_cents": 5100},
+    )
+    assert repriced.status_code == 200
+    assert repriced.json()["active_prices"][0]["unit_price_cents"] == 5100
+
+    disabled = client.patch(
+        f"/api/admin/catalog/products/{product['product_id']}",
+        headers=ADMIN_HEADERS,
+        json={"active": False},
+    )
+    assert disabled.status_code == 200
+    assert disabled.json()["catalog_status"] == "inactive"
+
+    db_session.expire_all()
+    row = db_session.query(Product).filter(Product.sku == "TEST-GLASS-001").one()
+    prices = db_session.query(PriceCatalogItem).filter(PriceCatalogItem.product_id == row.id).all()
+    assert row.active is False
+    assert [price.unit_price_cents for price in prices if price.active] == [5100]
+    assert db_session.query(Event).filter(Event.event_name == "admin_catalog_price_created").count() == 1
+
+
 def test_admin_can_list_and_inspect_paid_order(client, db_session) -> None:
     project_id, order_id = _paid_admin_order(client, db_session)
 
@@ -149,9 +200,34 @@ def test_admin_can_list_and_inspect_paid_order(client, db_session) -> None:
     assert body["property"]["address_line1"] == "Rua Teste 123"
     assert body["line_items"]
     assert body["artifacts"]
+    assert body["floorplans"]["original"]["url"].startswith("/api/artifacts/")
+    assert body["floorplans"]["corrected"]["url"].startswith("/api/artifacts/")
+    assert body["floorplans"]["final_with_devices"]["url"].startswith("/api/artifacts/")
+    assert body["floorplans"]["final_with_devices"]["kind"] == "proposal_overlay"
     assert body["payment_status"] == "paid"
     assert body["fulfillment_status"] == "new"
     assert body["email_attempts"][0]["status"] == "sent"
+
+    floorplan_response = client.get(body["floorplans"]["original"]["url"])
+    assert floorplan_response.status_code == 200
+    assert floorplan_response.headers["content-type"] == "image/png"
+
+
+def test_admin_fulfillment_queue_shows_customer_property_and_kit(client, db_session) -> None:
+    _, order_id = _paid_admin_order(client, db_session)
+
+    response = client.get("/api/admin/fulfillment/orders", headers=ADMIN_HEADERS)
+
+    assert response.status_code == 200
+    orders = response.json()["orders"]
+    assert orders[0]["order_id"] == order_id
+    assert orders[0]["customer"]["email"] == "ada@example.test"
+    assert orders[0]["property"]["address_line1"] == "Rua Teste 123"
+    assert {item["device_type"]: item["quantity"] for item in orders[0]["line_items"]} == {
+        "keyboard": 1,
+        "magnetic": 2,
+        "panel": 1,
+    }
 
 
 def test_admin_updates_fulfillment_status_with_audit_event(client, db_session) -> None:
@@ -213,10 +289,14 @@ def test_admin_checkout_link_reuses_checkout_tables(client, db_session) -> None:
     project_id, snapshot = _priced_assisted_project(client, db_session)
 
     checkout = _checkout_link(client, project_id, snapshot["kit_price_snapshot_id"])
+    retry = _checkout_link(client, project_id, snapshot["kit_price_snapshot_id"])
+    latest_retry = _checkout_link(client, project_id)
 
     assert checkout["project_id"] == project_id
     assert checkout["kit_price_snapshot_id"] == snapshot["kit_price_snapshot_id"]
     assert checkout["amount_cents"] == snapshot["total_cents"]
+    assert retry["checkout_session_id"] == checkout["checkout_session_id"]
+    assert latest_retry["checkout_session_id"] == checkout["checkout_session_id"]
     db_session.expire_all()
     snapshot_row = db_session.get(KitPriceSnapshot, UUID(snapshot["kit_price_snapshot_id"]))
     assert snapshot_row.status == "checkout_started"

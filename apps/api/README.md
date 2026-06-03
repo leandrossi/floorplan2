@@ -19,6 +19,33 @@ export DATABASE_URL=postgresql+psycopg://floorplan:floorplan@localhost:5432/floo
 export CORS_ORIGINS=http://localhost:3000,http://127.0.0.1:3000
 ```
 
+## Local Database Viewer
+
+From the repo root, start Postgres and Adminer:
+
+```bash
+docker compose up -d postgres adminer
+```
+
+Adminer opens at `http://localhost:8080`.
+
+Use:
+
+- System: `PostgreSQL`
+- Server: `postgres`
+- Username: `floorplan`
+- Password: `floorplan`
+- Database: `floorplan`
+
+Then migrate and optionally seed the demo catalog:
+
+```bash
+cd apps/api
+alembic upgrade head
+cd ../..
+python scripts/seed_api_catalog.py --currency EUR
+```
+
 ## Run API
 
 ```bash

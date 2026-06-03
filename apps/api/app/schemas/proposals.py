@@ -18,7 +18,10 @@ class ProposalCard(BaseModel):
     positioning_text: str | None = None
     simple_explanation: str | None = None
     device_counts: dict[str, int] = Field(default_factory=dict)
+    devices: list[dict[str, object]] = Field(default_factory=list)
     total_devices: int
+    grid_h: int = 0
+    grid_w: int = 0
     overlay_url: str | None = None
     is_recommended: bool = False
     is_selected: bool = False

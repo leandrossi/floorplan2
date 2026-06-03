@@ -1,10 +1,12 @@
 from __future__ import annotations
 
 import uuid
+from datetime import datetime, timezone
 
 from sqlalchemy.orm import Session
 
 from app.db.models.artifact import Artifact
+from app.db.models.catalog import PriceCatalogItem, Product
 from app.db.models.checkout import CheckoutSession, Email, Order
 from app.db.models.customers import Customer
 from app.db.models.floorplan_upload import FloorplanUpload
@@ -17,10 +19,21 @@ from app.db.models.review import Review
 from app.schemas.admin import (
     AdminArtifactResponse,
     AdminAssistedProjectCreateRequest,
+    AdminCatalogIssueResponse,
+    AdminCatalogPriceCreateRequest,
+    AdminCatalogPriceResponse,
+    AdminCatalogProductCreateRequest,
+    AdminCatalogProductResponse,
+    AdminCatalogProductUpdateRequest,
+    AdminCatalogResponse,
     AdminCheckoutLinkCreateRequest,
     AdminCheckoutLinkResponse,
     AdminCheckoutSessionSummary,
     AdminCustomerResponse,
+    AdminFloorplanLinkResponse,
+    AdminFulfillmentOrderListResponse,
+    AdminFulfillmentOrderResponse,
+    AdminOrderFloorplansResponse,
     AdminFulfillmentUpdateResponse,
     AdminOrderDetailResponse,
     AdminOrderListResponse,
@@ -36,6 +49,7 @@ from app.schemas.admin import (
 )
 from app.schemas.checkout import CheckoutSessionCreateRequest
 from app.schemas.orders import EmailResponse, OrderLineItemResponse
+from app.services.artifact_service import ArtifactService
 from app.services.checkout_service import CheckoutError, CheckoutService, OrderNotFoundError
 from app.services.event_service import EventService
 
@@ -62,9 +76,11 @@ class AdminService:
         self,
         checkout_service: CheckoutService,
         event_service: EventService,
+        artifact_service: ArtifactService,
     ) -> None:
         self._checkout = checkout_service
         self._events = event_service
+        self._artifacts = artifact_service
 
     def list_orders(self, db: Session) -> AdminOrderListResponse:
         rows = (
@@ -74,6 +90,179 @@ class AdminService:
             .all()
         )
         return AdminOrderListResponse(orders=[self._order_summary(db, row) for row in rows])
+
+    def list_fulfillment_orders(
+        self,
+        db: Session,
+        *,
+        fulfillment_status: str | None = None,
+    ) -> AdminFulfillmentOrderListResponse:
+        query = db.query(Order).filter(Order.payment_status == "paid")
+        if fulfillment_status:
+            query = query.filter(Order.fulfillment_status == fulfillment_status)
+        rows = query.order_by(Order.paid_at.desc()).all()
+        return AdminFulfillmentOrderListResponse(
+            orders=[self._fulfillment_order_response(db, row) for row in rows]
+        )
+
+    def list_catalog(
+        self,
+        db: Session,
+        *,
+        currency: str | None = None,
+    ) -> AdminCatalogResponse:
+        rows = db.query(Product).order_by(Product.device_type.asc(), Product.sku.asc()).all()
+        return AdminCatalogResponse(
+            products=[self._catalog_product_response(db, row, currency=currency) for row in rows],
+            issues=self._catalog_issues(db, currency=currency),
+        )
+
+    def create_catalog_product(
+        self,
+        db: Session,
+        body: AdminCatalogProductCreateRequest,
+        *,
+        actor_identifier: str,
+    ) -> AdminCatalogProductResponse:
+        sku = body.sku.strip()
+        if db.query(Product).filter(Product.sku == sku).one_or_none() is not None:
+            raise AdminConflictError(f"Product SKU '{sku}' already exists.")
+
+        product = Product(
+            sku=sku,
+            device_type=body.device_type.strip(),
+            name=body.name.strip(),
+            description=body.description,
+            category=body.category.strip(),
+            active=body.active,
+        )
+        db.add(product)
+        db.flush()
+
+        if body.unit_price_cents is not None:
+            db.add(
+                PriceCatalogItem(
+                    product_id=product.id,
+                    currency=(body.currency or "EUR").upper(),
+                    unit_price_cents=body.unit_price_cents,
+                    effective_from=datetime.now(timezone.utc),
+                    active=True,
+                )
+            )
+
+        self._events.record(
+            db,
+            event_name="admin_catalog_product_created",
+            properties={
+                "actor": actor_identifier,
+                "product_id": str(product.id),
+                "sku": product.sku,
+                "device_type": product.device_type,
+            },
+        )
+        db.flush()
+        return self._catalog_product_response(db, product, currency=body.currency)
+
+    def update_catalog_product(
+        self,
+        db: Session,
+        product_id: uuid.UUID,
+        body: AdminCatalogProductUpdateRequest,
+        *,
+        actor_identifier: str,
+    ) -> AdminCatalogProductResponse:
+        product = db.get(Product, product_id)
+        if product is None:
+            raise AdminNotFoundError("Product not found.")
+
+        changes: dict[str, str | bool | None] = {}
+        fields = body.model_fields_set
+        if "sku" in fields and body.sku is not None:
+            sku = body.sku.strip()
+            existing = db.query(Product).filter(Product.sku == sku, Product.id != product.id).one_or_none()
+            if existing is not None:
+                raise AdminConflictError(f"Product SKU '{sku}' already exists.")
+            changes["sku"] = sku
+            product.sku = sku
+        if "device_type" in fields and body.device_type is not None:
+            changes["device_type"] = body.device_type.strip()
+            product.device_type = body.device_type.strip()
+        if "name" in fields and body.name is not None:
+            changes["name"] = body.name.strip()
+            product.name = body.name.strip()
+        if "description" in fields:
+            changes["description"] = body.description
+            product.description = body.description
+        if "category" in fields and body.category is not None:
+            changes["category"] = body.category.strip()
+            product.category = body.category.strip()
+        if "active" in fields and body.active is not None:
+            changes["active"] = body.active
+            product.active = body.active
+
+        self._events.record(
+            db,
+            event_name="admin_catalog_product_updated",
+            properties={
+                "actor": actor_identifier,
+                "product_id": str(product.id),
+                "sku": product.sku,
+                "changes": changes,
+            },
+        )
+        db.flush()
+        return self._catalog_product_response(db, product)
+
+    def create_catalog_price(
+        self,
+        db: Session,
+        product_id: uuid.UUID,
+        body: AdminCatalogPriceCreateRequest,
+        *,
+        actor_identifier: str,
+    ) -> AdminCatalogProductResponse:
+        product = db.get(Product, product_id)
+        if product is None:
+            raise AdminNotFoundError("Product not found.")
+
+        currency = body.currency.upper()
+        effective_from = body.effective_from or datetime.now(timezone.utc)
+        previous_prices = (
+            db.query(PriceCatalogItem)
+            .filter(
+                PriceCatalogItem.product_id == product.id,
+                PriceCatalogItem.currency == currency,
+                PriceCatalogItem.active.is_(True),
+            )
+            .all()
+        )
+        for row in previous_prices:
+            row.active = False
+            if row.effective_to is None:
+                row.effective_to = effective_from
+
+        price = PriceCatalogItem(
+            product_id=product.id,
+            currency=currency,
+            unit_price_cents=body.unit_price_cents,
+            effective_from=effective_from,
+            active=True,
+        )
+        db.add(price)
+        self._events.record(
+            db,
+            event_name="admin_catalog_price_created",
+            properties={
+                "actor": actor_identifier,
+                "product_id": str(product.id),
+                "sku": product.sku,
+                "currency": currency,
+                "unit_price_cents": body.unit_price_cents,
+                "replaced_price_ids": [str(row.id) for row in previous_prices],
+            },
+        )
+        db.flush()
+        return self._catalog_product_response(db, product, currency=currency)
 
     def get_order(self, db: Session, order_id: uuid.UUID) -> AdminOrderDetailResponse:
         order = db.get(Order, order_id)
@@ -270,13 +459,13 @@ class AdminService:
             snapshot = query.filter(KitPriceSnapshot.id == snapshot_id).one_or_none()
         else:
             snapshot = (
-                query.filter(KitPriceSnapshot.status == "draft")
+                query.filter(KitPriceSnapshot.status.in_(("draft", "checkout_started")))
                 .order_by(KitPriceSnapshot.created_at.desc())
                 .first()
             )
         if snapshot is None:
             raise AdminConflictError("No eligible draft price snapshot exists for this project.")
-        if snapshot.status != "draft":
+        if snapshot.status not in {"draft", "checkout_started"}:
             raise AdminConflictError(f"Snapshot status is {snapshot.status}.")
         return snapshot
 
@@ -311,9 +500,133 @@ class AdminService:
             payment_provider_reference=order.payment_provider_reference,
             property=self._property_response(prop),
             line_items=self._line_items(db, order.kit_price_snapshot_id),
+            floorplans=self._order_floorplans(db, order),
             artifacts=[self._artifact_response(row) for row in self._project_artifacts(db, order.project_id)],
             email_attempts=[self._email_response(row) for row in self._emails_for_order(db, order.id)],
         )
+
+    def _fulfillment_order_response(self, db: Session, order: Order) -> AdminFulfillmentOrderResponse:
+        base = self._order_summary(db, order)
+        prop = db.get(Property, order.property_id)
+        return AdminFulfillmentOrderResponse(
+            **base.model_dump(),
+            property=self._property_response(prop),
+            line_items=self._line_items(db, order.kit_price_snapshot_id),
+            checkout_session_id=order.checkout_session_id,
+            kit_price_snapshot_id=order.kit_price_snapshot_id,
+        )
+
+    def _catalog_product_response(
+        self,
+        db: Session,
+        product: Product,
+        *,
+        currency: str | None = None,
+    ) -> AdminCatalogProductResponse:
+        active_prices = self._active_prices_for_product(db, product.id, currency=currency)
+        latest_price = self._latest_price_for_product(db, product.id, currency=currency)
+        if not product.active:
+            status = "inactive"
+        elif not active_prices:
+            status = "missing_price"
+        else:
+            status = "ready"
+        return AdminCatalogProductResponse(
+            product_id=product.id,
+            sku=product.sku,
+            device_type=product.device_type,
+            name=product.name,
+            description=product.description,
+            category=product.category,
+            active=product.active,
+            active_prices=[self._price_response(row) for row in active_prices],
+            latest_price=self._price_response(latest_price) if latest_price else None,
+            catalog_status=status,
+            created_at=product.created_at,
+            updated_at=product.updated_at,
+        )
+
+    def _price_response(self, row: PriceCatalogItem) -> AdminCatalogPriceResponse:
+        return AdminCatalogPriceResponse(
+            price_catalog_item_id=row.id,
+            product_id=row.product_id,
+            currency=row.currency,
+            unit_price_cents=row.unit_price_cents,
+            effective_from=row.effective_from,
+            effective_to=row.effective_to,
+            active=row.active,
+            created_at=row.created_at,
+            updated_at=row.updated_at,
+        )
+
+    def _active_prices_for_product(
+        self,
+        db: Session,
+        product_id: uuid.UUID,
+        *,
+        currency: str | None = None,
+    ) -> list[PriceCatalogItem]:
+        rows = (
+            db.query(PriceCatalogItem)
+            .filter(PriceCatalogItem.product_id == product_id, PriceCatalogItem.active.is_(True))
+            .order_by(PriceCatalogItem.currency.asc(), PriceCatalogItem.effective_from.desc())
+            .all()
+        )
+        currency_filter = currency.upper() if currency else None
+        now = datetime.now(timezone.utc)
+        return [
+            row
+            for row in rows
+            if (currency_filter is None or row.currency == currency_filter)
+            and self._as_utc(row.effective_from) <= now
+            and (row.effective_to is None or self._as_utc(row.effective_to) > now)
+        ]
+
+    def _latest_price_for_product(
+        self,
+        db: Session,
+        product_id: uuid.UUID,
+        *,
+        currency: str | None = None,
+    ) -> PriceCatalogItem | None:
+        query = db.query(PriceCatalogItem).filter(PriceCatalogItem.product_id == product_id)
+        if currency:
+            query = query.filter(PriceCatalogItem.currency == currency.upper())
+        return query.order_by(PriceCatalogItem.effective_from.desc(), PriceCatalogItem.created_at.desc()).first()
+
+    def _catalog_issues(self, db: Session, *, currency: str | None = None) -> list[AdminCatalogIssueResponse]:
+        products = db.query(Product).filter(Product.active.is_(True)).all()
+        issues: list[AdminCatalogIssueResponse] = []
+        by_device_type: dict[str, list[Product]] = {}
+        for product in products:
+            by_device_type.setdefault(product.device_type, []).append(product)
+            if not self._active_prices_for_product(db, product.id, currency=currency):
+                issues.append(
+                    AdminCatalogIssueResponse(
+                        severity="error",
+                        code="missing_active_price",
+                        message=f"{product.sku} has no active price.",
+                        product_id=product.id,
+                        device_type=product.device_type,
+                    )
+                )
+
+        for device_type, rows in sorted(by_device_type.items()):
+            if len(rows) > 1:
+                issues.append(
+                    AdminCatalogIssueResponse(
+                        severity="error",
+                        code="multiple_active_products",
+                        message=f"{len(rows)} active products map planner device type '{device_type}'.",
+                        device_type=device_type,
+                    )
+                )
+        return issues
+
+    def _as_utc(self, value: datetime) -> datetime:
+        if value.tzinfo is None:
+            return value.replace(tzinfo=timezone.utc)
+        return value.astimezone(timezone.utc)
 
     def _project_summary(self, db: Session, project: Project) -> AdminProjectSummaryResponse:
         customer = db.get(Customer, project.customer_id) if project.customer_id else None
@@ -421,10 +734,67 @@ class AdminService:
             planner_run_id=row.planner_run_id,
             kind=row.kind,
             storage_uri=row.storage_uri,
+            url=self._artifacts.public_url(row),
             mime_type=row.mime_type,
             metadata=row.metadata_json,
             created_at=row.created_at,
         )
+
+    def _floorplan_link(self, row: Artifact | None, *, label: str) -> AdminFloorplanLinkResponse | None:
+        if row is None:
+            return None
+        return AdminFloorplanLinkResponse(
+            artifact_id=row.id,
+            label=label,
+            kind=row.kind,
+            url=self._artifacts.public_url(row),
+            mime_type=row.mime_type,
+        )
+
+    def _order_floorplans(self, db: Session, order: Order) -> AdminOrderFloorplansResponse:
+        proposal = db.get(Proposal, order.proposal_id)
+        run = db.get(PlannerRun, proposal.planner_run_id) if proposal else None
+        upload = db.get(FloorplanUpload, run.floorplan_upload_id) if run else self._latest_upload(db, order.project_id)
+        review = db.get(Review, proposal.review_id) if proposal else self._latest_review(db, order.project_id)
+
+        original = self._artifact_for_upload(db, upload)
+        corrected = (
+            db.get(Artifact, review.corrected_preview_artifact_id)
+            if review and review.corrected_preview_artifact_id
+            else None
+        )
+        final_with_devices = (
+            db.get(Artifact, proposal.overlay_artifact_id)
+            if proposal and proposal.overlay_artifact_id
+            else None
+        )
+
+        return AdminOrderFloorplansResponse(
+            original=self._floorplan_link(original, label="Original floorplan"),
+            corrected=self._floorplan_link(corrected, label="Client-corrected floorplan"),
+            final_with_devices=self._floorplan_link(final_with_devices, label="Approved device plan"),
+        )
+
+    def _artifact_for_upload(self, db: Session, upload: FloorplanUpload | None) -> Artifact | None:
+        if upload is None:
+            return None
+
+        query = db.query(Artifact).filter(Artifact.project_id == upload.project_id, Artifact.kind == "upload")
+        if upload.checksum_sha256:
+            exact = (
+                query.filter(Artifact.checksum_sha256 == upload.checksum_sha256)
+                .order_by(Artifact.created_at.desc())
+                .first()
+            )
+            if exact is not None:
+                return exact
+
+        if upload.storage_uri:
+            for row in query.order_by(Artifact.created_at.desc()).all():
+                if upload.storage_uri in row.storage_uri:
+                    return row
+
+        return query.order_by(Artifact.created_at.desc()).first()
 
     def _review_response(self, row: Review | None) -> AdminReviewResponse | None:
         if row is None:

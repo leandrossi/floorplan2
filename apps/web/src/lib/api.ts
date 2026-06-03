@@ -1,4 +1,7 @@
 import type {
+  AdminCatalog,
+  AdminCatalogProduct,
+  AdminFulfillmentOrder,
   AdminOrderDetail,
   AdminOrderSummary,
   AdminProjectDetail,
@@ -42,7 +45,7 @@ export class ApiClient {
       /\/$/,
       "",
     );
-    this.fetcher = options.fetcher ?? fetch;
+    this.fetcher = options.fetcher ?? defaultFetch();
   }
 
   createProject(): Promise<Project> {
@@ -83,14 +86,17 @@ export class ApiClient {
     return this.request<Review>(`/projects/${projectId}/review`);
   }
 
-  saveReviewMarkers(projectId: UUID): Promise<Review> {
+  saveReviewMarkers(
+    projectId: UUID,
+    body: {
+      main_entry_json: number[] | null;
+      electric_board_json: number[] | null;
+      struct_patch_json?: Array<Record<string, number>>;
+    },
+  ): Promise<Review> {
     return this.request<Review>(`/projects/${projectId}/review`, {
       method: "PATCH",
-      json: {
-        main_entry_json: [1, 2],
-        electric_board_json: [3, 4],
-        struct_patch_json: [],
-      },
+      json: { ...body, struct_patch_json: body.struct_patch_json ?? [] },
     });
   }
 
@@ -100,8 +106,9 @@ export class ApiClient {
     });
   }
 
-  generateRisk(projectId: UUID): Promise<Risk> {
-    return this.request<Risk>(`/projects/${projectId}/risk`, {
+  generateRisk(projectId: UUID, options: { regenerate?: boolean } = {}): Promise<Risk> {
+    const query = options.regenerate ? "?regenerate=true" : "";
+    return this.request<Risk>(`/projects/${projectId}/risk${query}`, {
       method: "POST",
     });
   }
@@ -177,6 +184,21 @@ export class ApiClient {
     });
   }
 
+  listAdminFulfillmentOrders(
+    adminToken: string,
+    filters: { fulfillment_status?: string } = {},
+  ): Promise<{ orders: AdminFulfillmentOrder[] }> {
+    const params = new URLSearchParams();
+    if (filters.fulfillment_status) params.set("fulfillment_status", filters.fulfillment_status);
+    const query = params.toString();
+    return this.request<{ orders: AdminFulfillmentOrder[] }>(
+      `/admin/fulfillment/orders${query ? `?${query}` : ""}`,
+      {
+        headers: adminHeaders(adminToken),
+      },
+    );
+  }
+
   getAdminOrder(adminToken: string, orderId: UUID): Promise<AdminOrderDetail> {
     return this.request<AdminOrderDetail>(`/admin/orders/${orderId}`, {
       headers: adminHeaders(adminToken),
@@ -199,6 +221,57 @@ export class ApiClient {
     return this.request<EmailAttempt>(`/admin/orders/${orderId}/emails/order-confirmation`, {
       method: "POST",
       headers: adminHeaders(adminToken),
+    });
+  }
+
+  listAdminCatalog(adminToken: string, currency?: string): Promise<AdminCatalog> {
+    const query = currency ? `?currency=${encodeURIComponent(currency)}` : "";
+    return this.request<AdminCatalog>(`/admin/catalog${query}`, {
+      headers: adminHeaders(adminToken),
+    });
+  }
+
+  createAdminCatalogProduct(
+    adminToken: string,
+    body: {
+      sku: string;
+      device_type: string;
+      name: string;
+      description?: string;
+      category: string;
+      active?: boolean;
+      currency?: string;
+      unit_price_cents?: number;
+    },
+  ): Promise<AdminCatalogProduct> {
+    return this.request<AdminCatalogProduct>("/admin/catalog/products", {
+      method: "POST",
+      headers: adminHeaders(adminToken),
+      json: body,
+    });
+  }
+
+  updateAdminCatalogProduct(
+    adminToken: string,
+    productId: UUID,
+    body: Partial<Pick<AdminCatalogProduct, "sku" | "device_type" | "name" | "description" | "category" | "active">>,
+  ): Promise<AdminCatalogProduct> {
+    return this.request<AdminCatalogProduct>(`/admin/catalog/products/${productId}`, {
+      method: "PATCH",
+      headers: adminHeaders(adminToken),
+      json: body,
+    });
+  }
+
+  createAdminCatalogPrice(
+    adminToken: string,
+    productId: UUID,
+    body: { currency: string; unit_price_cents: number },
+  ): Promise<AdminCatalogProduct> {
+    return this.request<AdminCatalogProduct>(`/admin/catalog/products/${productId}/prices`, {
+      method: "POST",
+      headers: adminHeaders(adminToken),
+      json: body,
     });
   }
 
@@ -290,6 +363,13 @@ export class ApiClient {
 
     return (await response.json()) as T;
   }
+}
+
+function defaultFetch(): typeof fetch {
+  if (typeof window !== "undefined") {
+    return window.fetch.bind(window);
+  }
+  return globalThis.fetch.bind(globalThis);
 }
 
 function adminHeaders(adminToken: string): HeadersInit {

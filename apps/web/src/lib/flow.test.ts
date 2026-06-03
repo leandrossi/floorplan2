@@ -19,8 +19,8 @@ describe("stepForProject", () => {
   it("maps API project state to customer journey steps", () => {
     expect(stepForProject({ ...baseProject, status: "started" })).toBe("qualification");
     expect(stepForProject({ ...baseProject, status: "qualified" })).toBe("upload");
-    expect(stepForProject({ ...baseProject, status: "processing" })).toBe("analysis");
-    expect(stepForProject({ ...baseProject, status: "review" })).toBe("review");
+    expect(stepForProject({ ...baseProject, status: "processing" })).toBe("plan-validation");
+    expect(stepForProject({ ...baseProject, status: "review" })).toBe("plan-validation");
     expect(stepForProject({ ...baseProject, status: "approved" })).toBe("risk");
     expect(stepForProject({ ...baseProject, status: "diagnosed" })).toBe("proposals");
     expect(stepForProject({ ...baseProject, status: "proposal_ready", selected_proposal_id: "proposal-1" })).toBe(
