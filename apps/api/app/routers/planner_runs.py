@@ -1,14 +1,20 @@
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, Header, HTTPException
 from sqlalchemy.orm import Session
 
 from app.api_responses import build_planner_run_response
+from app.db.models.projects import Project
 from app.deps import (
+    AuthenticatedActor,
+    ensure_project_context_access,
     get_artifact_service,
     get_db_session,
+    get_optional_authenticated_actor,
     get_planner_run_service,
+    get_project_service,
     get_storage,
+    require_project_context_access,
 )
 from app.schemas.planner_runs import PlannerRunCreateRequest, PlannerRunResponse
 from app.services.planner_run_service import (
@@ -29,6 +35,7 @@ router = APIRouter(tags=["planner-runs"])
 def start_planner_run(
     project_id: UUID,
     body: PlannerRunCreateRequest,
+    _project: Project = Depends(require_project_context_access),
     db: Session = Depends(get_db_session),
     runs: PlannerRunService = Depends(get_planner_run_service),
     storage=Depends(get_storage),
@@ -54,13 +61,20 @@ def start_planner_run(
 @router.get("/planner-runs/{planner_run_id}", response_model=PlannerRunResponse)
 def get_planner_run(
     planner_run_id: UUID,
+    actor: AuthenticatedActor | None = Depends(get_optional_authenticated_actor),
+    x_entry_context: str | None = Header(default=None, alias="X-Entry-Context"),
     db: Session = Depends(get_db_session),
     runs: PlannerRunService = Depends(get_planner_run_service),
+    projects: ProjectService = Depends(get_project_service),
     artifacts=Depends(get_artifact_service),
 ) -> PlannerRunResponse:
     try:
         run = runs.get(db, planner_run_id)
+        project = projects.get(db, run.project_id)
+        ensure_project_context_access(project, actor, x_entry_context)
     except PlannerRunNotFoundError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+    except ProjectNotFoundError as exc:
         raise HTTPException(status_code=404, detail=str(exc)) from exc
 
     rows = artifacts.list_for_run(db, run.id)

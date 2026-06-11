@@ -16,10 +16,30 @@ export function CheckoutReturnPage() {
 
   useEffect(() => {
     if (!checkoutSessionId) return;
-    api
-      .getCheckoutStatus(checkoutSessionId)
-      .then(setStatus)
-      .catch((exc) => setError(exc instanceof Error ? exc.message : "Could not check checkout status."));
+
+    const sessionId = checkoutSessionId;
+    let cancelled = false;
+    let timer: number | null = null;
+    const terminalStatuses = new Set(["paid", "failed", "cancelled", "expired"]);
+
+    async function poll(attempt = 0) {
+      try {
+        const nextStatus = await api.getCheckoutStatus(sessionId);
+        if (cancelled) return;
+        setStatus(nextStatus);
+        setError(null);
+        if (nextStatus.order_id || terminalStatuses.has(nextStatus.status) || attempt >= 8) return;
+        timer = window.setTimeout(() => void poll(attempt + 1), Math.min(1500 + attempt * 1000, 5000));
+      } catch (exc) {
+        if (!cancelled) setError(exc instanceof Error ? exc.message : "Could not check checkout status.");
+      }
+    }
+
+    void poll();
+    return () => {
+      cancelled = true;
+      if (timer !== null) window.clearTimeout(timer);
+    };
   }, [checkoutSessionId]);
 
   if (!checkoutSessionId) {

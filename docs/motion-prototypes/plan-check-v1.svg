@@ -1,0 +1,443 @@
+<svg xmlns="http://www.w3.org/2000/svg" role="img" aria-labelledby="title desc" viewBox="0 0 960 540">
+  <title id="title">Plan Check motion prototype v1</title>
+  <desc id="desc">
+    Plan Check animation showing how to adjust an AI-generated floorplan with wall, window, door, inside, and outside tools before continuing.
+  </desc>
+  <style>
+    :root {
+      color-scheme: light;
+      --black: #111;
+      --ink: #202020;
+      --muted: #666;
+      --paper: #fbfaf7;
+      --white: #fff;
+      --hair: rgba(17, 17, 17, 0.11);
+      --rule: rgba(17, 17, 17, 0.26);
+      --blue: #2f78a5;
+      --amber: #a86a16;
+      --ok: #111;
+      --cycle: 9200ms;
+    }
+
+    svg {
+      background: var(--paper);
+      font-family: ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+    }
+
+    .stage {
+      fill: var(--white);
+      stroke: var(--rule);
+      stroke-width: 1.5;
+    }
+
+    .draft-grid {
+      stroke: var(--hair);
+      stroke-width: 1;
+    }
+
+    .panel,
+    .tool-card,
+    .check-card {
+      fill: rgba(255, 255, 255, 0.96);
+      stroke: var(--rule);
+      stroke-width: 1.5;
+    }
+
+    .panel-trace,
+    .tool-trace {
+      fill: none;
+      stroke: var(--black);
+      stroke-dasharray: 720;
+      stroke-dashoffset: 720;
+      stroke-width: 1.6;
+      animation: traceIn var(--cycle) ease-in-out infinite;
+    }
+
+    .title {
+      fill: var(--black);
+      font-size: 32px;
+      font-weight: 800;
+      letter-spacing: 0;
+    }
+
+    .subtitle {
+      fill: var(--muted);
+      font-size: 14px;
+      font-weight: 620;
+      letter-spacing: 0;
+    }
+
+    .meta {
+      fill: var(--muted);
+      font-size: 11px;
+      font-weight: 740;
+      letter-spacing: 0;
+    }
+
+    .copy {
+      fill: var(--muted);
+      font-size: 12px;
+      font-weight: 650;
+      letter-spacing: 0;
+    }
+
+    .plan-image {
+      opacity: 0;
+      animation: planIn var(--cycle) ease-in-out infinite;
+    }
+
+    .original-ghost {
+      opacity: 0;
+      animation: ghostIn var(--cycle) ease-in-out infinite;
+    }
+
+    .scan-line {
+      fill: rgba(17, 17, 17, 0.055);
+      opacity: 0;
+      animation: scanPlan var(--cycle) ease-in-out infinite;
+    }
+
+    .tool-card {
+      opacity: 0;
+      animation: toolIn var(--cycle) ease-in-out infinite;
+    }
+
+    .tool-1 { animation-delay: 900ms; }
+    .tool-2 { animation-delay: 1400ms; }
+    .tool-3 { animation-delay: 1900ms; }
+    .tool-4 { animation-delay: 2400ms; }
+    .tool-5 { animation-delay: 2900ms; }
+
+    .tool-label {
+      fill: var(--black);
+      font-size: 11px;
+      font-weight: 760;
+      letter-spacing: 0;
+    }
+
+    .icon {
+      fill: none;
+      stroke: var(--black);
+      stroke-linecap: square;
+      stroke-linejoin: miter;
+      stroke-width: 2.5;
+    }
+
+    .icon-thin {
+      stroke-width: 1.6;
+    }
+
+    .edit-mark {
+      opacity: 0;
+      animation: editIn var(--cycle) ease-in-out infinite;
+    }
+
+    .edit-wall {
+      fill: none;
+      stroke: var(--black);
+      stroke-linecap: square;
+      stroke-width: 9;
+      stroke-dasharray: 96;
+      stroke-dashoffset: 96;
+      animation: drawEdit var(--cycle) ease-in-out infinite;
+    }
+
+    .edit-window {
+      fill: none;
+      stroke: var(--blue);
+      stroke-linecap: square;
+      stroke-width: 5;
+      stroke-dasharray: 80;
+      stroke-dashoffset: 80;
+      animation: drawEdit var(--cycle) ease-in-out 600ms infinite;
+    }
+
+    .edit-door {
+      fill: none;
+      stroke: var(--amber);
+      stroke-linecap: square;
+      stroke-width: 5;
+      stroke-dasharray: 90;
+      stroke-dashoffset: 90;
+      animation: drawEdit var(--cycle) ease-in-out 1100ms infinite;
+    }
+
+    .cursor {
+      opacity: 0;
+      animation: cursorPath var(--cycle) ease-in-out infinite;
+    }
+
+    .cursor path {
+      fill: var(--white);
+      stroke: var(--black);
+      stroke-linejoin: miter;
+      stroke-width: 2;
+    }
+
+    .validation {
+      opacity: 0;
+      animation: validationIn var(--cycle) ease-in-out infinite;
+    }
+
+    .validation-title {
+      fill: var(--black);
+      font-size: 15px;
+      font-weight: 790;
+      letter-spacing: 0;
+    }
+
+    .validation-note {
+      fill: var(--muted);
+      font-size: 11px;
+      font-weight: 650;
+      letter-spacing: 0;
+    }
+
+    .check-dot {
+      fill: var(--white);
+      stroke: var(--black);
+      stroke-width: 1.6;
+    }
+
+    .check-path {
+      fill: none;
+      stroke: var(--black);
+      stroke-linecap: square;
+      stroke-linejoin: miter;
+      stroke-width: 2.4;
+    }
+
+    .ready {
+      opacity: 0;
+      animation: readyIn var(--cycle) ease-in-out infinite;
+    }
+
+    .ready rect {
+      fill: var(--black);
+    }
+
+    .ready text {
+      fill: var(--white);
+      font-size: 12px;
+      font-weight: 760;
+    }
+
+    .ready path {
+      fill: none;
+      stroke: var(--white);
+      stroke-linecap: square;
+      stroke-linejoin: miter;
+      stroke-width: 3;
+    }
+
+    @keyframes traceIn {
+      0%, 24% { stroke-dashoffset: 720; }
+      48%, 88% { stroke-dashoffset: 0; }
+      100% { stroke-dashoffset: 0; }
+    }
+
+    @keyframes planIn {
+      0%, 8% { opacity: 0; }
+      20%, 96% { opacity: 1; }
+      100% { opacity: 1; }
+    }
+
+    @keyframes ghostIn {
+      0%, 20% { opacity: 0; }
+      34%, 88% { opacity: 0.23; }
+      100% { opacity: 0.23; }
+    }
+
+    @keyframes scanPlan {
+      0%, 34% {
+        opacity: 0;
+        transform: translateX(-90px);
+      }
+      42% { opacity: 1; }
+      60% {
+        opacity: 1;
+        transform: translateX(420px);
+      }
+      70%, 100% {
+        opacity: 0;
+        transform: translateX(420px);
+      }
+    }
+
+    @keyframes toolIn {
+      0%, 16% { opacity: 0; }
+      28%, 84% { opacity: 1; }
+      97%, 100% { opacity: 0; }
+    }
+
+    @keyframes editIn {
+      0%, 38% { opacity: 0; }
+      52%, 88% { opacity: 1; }
+      100% { opacity: 0; }
+    }
+
+    @keyframes drawEdit {
+      0%, 42% { stroke-dashoffset: 96; }
+      62%, 90% { stroke-dashoffset: 0; }
+      100% { stroke-dashoffset: 0; }
+    }
+
+    @keyframes cursorPath {
+      0%, 36% {
+        opacity: 0;
+        transform: translate(314px, 262px);
+      }
+      44% {
+        opacity: 1;
+        transform: translate(314px, 262px);
+      }
+      58% {
+        opacity: 1;
+        transform: translate(390px, 210px);
+      }
+      72% {
+        opacity: 1;
+        transform: translate(456px, 296px);
+      }
+      82%, 100% {
+        opacity: 0;
+        transform: translate(456px, 296px);
+      }
+    }
+
+    @keyframes validationIn {
+      0%, 54% { opacity: 0; }
+      66%, 92% { opacity: 1; }
+      100% { opacity: 0; }
+    }
+
+    @keyframes readyIn {
+      0%, 72% { opacity: 0; }
+      82%, 92% { opacity: 1; }
+      99%, 100% { opacity: 0; }
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+      .panel-trace,
+      .tool-trace,
+      .plan-image,
+      .original-ghost,
+      .scan-line,
+      .tool-card,
+      .edit-mark,
+      .edit-wall,
+      .edit-window,
+      .edit-door,
+      .cursor,
+      .validation,
+      .ready {
+        animation: none !important;
+        opacity: 1;
+        stroke-dashoffset: 0;
+        transform: none;
+      }
+
+      .scan-line,
+      .cursor {
+        opacity: 0;
+      }
+    }
+  </style>
+
+  <defs>
+    <clipPath id="planCheckClip">
+      <rect x="88" y="138" width="500" height="288" rx="0" />
+    </clipPath>
+  </defs>
+
+  <rect class="stage" x="24" y="24" width="912" height="492" rx="4" />
+
+  <g class="draft-grid" aria-hidden="true">
+    <path d="M64 64h856M64 104h856M64 144h856M64 184h856M64 224h856M64 264h856M64 304h856M64 344h856M64 384h856M64 424h856M64 464h856" />
+    <path d="M80 52v456M120 52v456M160 52v456M200 52v456M240 52v456M280 52v456M320 52v456M360 52v456M400 52v456M440 52v456M480 52v456M520 52v456M560 52v456M600 52v456M640 52v456M680 52v456M720 52v456M760 52v456M800 52v456M840 52v456M880 52v456" />
+  </g>
+
+  <g aria-hidden="true">
+    <rect class="panel" x="62" y="86" width="548" height="368" rx="0" />
+    <rect class="panel-trace" x="62" y="86" width="548" height="368" rx="0" />
+    <text class="meta" x="86" y="114">PLAN CHECK / EDIT AI FLOORPLAN</text>
+
+    <g clip-path="url(#planCheckClip)">
+      <image class="original-ghost" href="home-basic-simple-plan-generated.png" x="88" y="138" width="500" height="288" preserveAspectRatio="xMidYMid slice" />
+      <image class="plan-image" href="floor-plan-ai-generated.png" x="126" y="150" width="420" height="260" preserveAspectRatio="xMidYMid meet" />
+      <rect class="scan-line" x="92" y="138" width="72" height="288" />
+    </g>
+
+    <g class="edit-mark">
+      <path class="edit-wall" d="M374 270h86" />
+      <path class="edit-window" d="M432 151h72" />
+      <path class="edit-door" d="M454 324h60" />
+      <rect x="362" y="258" width="112" height="32" fill="none" stroke="rgba(17,17,17,0.42)" stroke-dasharray="6 6" stroke-width="1.4" />
+    </g>
+
+    <g class="cursor">
+      <path d="M0 0l17 42 7-16 17-7z" />
+    </g>
+
+    <text class="copy" x="86" y="438">Use the tools to make the AI floorplan match the uploaded plan.</text>
+  </g>
+
+  <g aria-hidden="true">
+    <text class="title" x="626" y="92">Fix what changed</text>
+    <text class="subtitle" x="626" y="116">Draw or correct the detected elements.</text>
+
+    <g class="tool-card tool-1" transform="translate(626 140)">
+      <rect class="tool-card" x="0" y="0" width="86" height="58" rx="0" />
+      <rect class="tool-trace" x="0" y="0" width="86" height="58" rx="0" />
+      <path class="icon" d="M20 20h46M20 30h46M20 40h46" />
+      <text class="tool-label" x="24" y="52">Wall</text>
+    </g>
+
+    <g class="tool-card tool-2" transform="translate(726 140)">
+      <rect class="tool-card" x="0" y="0" width="86" height="58" rx="0" />
+      <rect class="tool-trace" x="0" y="0" width="86" height="58" rx="0" />
+      <path class="icon" d="M22 22h42M22 36h42M28 22v14M58 22v14" />
+      <path class="icon-thin icon" d="M68 21v16" />
+      <text class="tool-label" x="18" y="52">Window</text>
+    </g>
+
+    <g class="tool-card tool-3" transform="translate(826 140)">
+      <rect class="tool-card" x="0" y="0" width="86" height="58" rx="0" />
+      <rect class="tool-trace" x="0" y="0" width="86" height="58" rx="0" />
+      <path class="icon" d="M22 41h22M44 41v-24" />
+      <path class="icon" d="M44 17c20 0 24 18 24 24" />
+      <text class="tool-label" x="24" y="52">Door</text>
+    </g>
+
+    <g class="tool-card tool-4" transform="translate(676 218)">
+      <rect class="tool-card" x="0" y="0" width="86" height="58" rx="0" />
+      <rect class="tool-trace" x="0" y="0" width="86" height="58" rx="0" />
+      <rect class="icon" x="23" y="16" width="40" height="28" />
+      <path class="icon-thin icon" d="M31 24h24M31 34h24" />
+      <text class="tool-label" x="24" y="52">Inside</text>
+    </g>
+
+    <g class="tool-card tool-5" transform="translate(776 218)">
+      <rect class="tool-card" x="0" y="0" width="86" height="58" rx="0" />
+      <rect class="tool-trace" x="0" y="0" width="86" height="58" rx="0" />
+      <path class="icon" d="M24 20h38v22h-38z" />
+      <path class="icon-thin icon" d="M30 26h8M48 36h8M42 26v16" />
+      <text class="tool-label" x="22" y="52">Outside</text>
+    </g>
+
+    <g class="validation" transform="translate(626 312)">
+      <rect class="check-card" x="0" y="0" width="286" height="96" rx="0" />
+      <circle class="check-dot" cx="28" cy="30" r="14" />
+      <path class="check-path" d="M21 30l7 7 14-18" />
+      <text class="validation-title" x="58" y="34">Quick fixes solved</text>
+      <text class="validation-note" x="58" y="56">Walls, openings, and areas match.</text>
+      <text class="validation-note" x="58" y="76">You can continue when checks pass.</text>
+    </g>
+
+    <g class="ready" transform="translate(682 456)">
+      <rect x="0" y="0" width="182" height="36" rx="0" />
+      <path d="M19 18l9 9 20-23" />
+      <text x="62" y="23">Plan ready</text>
+    </g>
+  </g>
+</svg>

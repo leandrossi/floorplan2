@@ -3,6 +3,8 @@ import type {
   AdminCatalogProduct,
   AdminFulfillmentOrder,
   AdminOrderDetail,
+  AdminOrderMatrix,
+  AdminOrderMatrixCorrectResponse,
   AdminOrderSummary,
   AdminProjectDetail,
   AdminProjectSummary,
@@ -11,12 +13,17 @@ import type {
   EmailAttempt,
   KitPriceSnapshot,
   Order,
+  CanvasPreset,
+  DrawnFloorplanGridResponse,
+  PlannerRun,
   Project,
   ProposalList,
   Review,
   Risk,
+  SalesCheckoutLink,
   UUID,
 } from "./types";
+import type { SalesActor } from "./salesAuth";
 
 export class ApiError extends Error {
   constructor(
@@ -35,6 +42,24 @@ export type ApiClientOptions = {
 };
 
 type JsonBody = Record<string, unknown>;
+export type EntryContext = "self_serve" | "assisted_sales";
+type RequestAccess = { actor?: SalesActor | null; entryContext?: EntryContext | null };
+
+export type AssistedProjectCreateBody = {
+  customer: { full_name: string; email: string; phone?: string };
+  property: {
+    address_line1: string;
+    address_line2?: string;
+    city?: string;
+    region?: string;
+    postal_code?: string;
+    country?: string;
+  };
+  property_type?: string;
+  occupancy_type?: string;
+  objective?: string;
+  city_area?: string;
+};
 
 export class ApiClient {
   private readonly baseUrl: string;
@@ -55,86 +80,147 @@ export class ApiClient {
     });
   }
 
-  getProject(projectId: UUID): Promise<Project> {
-    return this.request<Project>(`/projects/${projectId}`);
-  }
-
-  updateQualification(projectId: UUID, body: JsonBody): Promise<Project> {
-    return this.request<Project>(`/projects/${projectId}/qualification`, {
-      method: "PATCH",
-      json: body,
+  getProject(projectId: UUID, access: RequestAccess = {}): Promise<Project> {
+    return this.request<Project>(`/projects/${projectId}`, {
+      headers: accessHeaders(access),
     });
   }
 
-  uploadFloorplan(projectId: UUID, file: File): Promise<Project["active_upload"]> {
+  updateQualification(projectId: UUID, body: JsonBody, access: RequestAccess = {}): Promise<Project> {
+    return this.request<Project>(`/projects/${projectId}/qualification`, {
+      method: "PATCH",
+      json: body,
+      headers: accessHeaders(access),
+    });
+  }
+
+  uploadFloorplan(projectId: UUID, file: File, access: RequestAccess = {}): Promise<Project["active_upload"]> {
     const form = new FormData();
     form.append("file", file);
     return this.request<Project["active_upload"]>(`/projects/${projectId}/floorplan-uploads`, {
       method: "POST",
       body: form,
+      headers: accessHeaders(access),
     });
   }
 
-  startPlannerRun(projectId: UUID, floorplanUploadId: UUID): Promise<Project["latest_planner_run"]> {
-    return this.request<Project["latest_planner_run"]>(`/projects/${projectId}/planner-runs`, {
+  startPlannerRun(
+    projectId: UUID,
+    floorplanUploadId: UUID,
+    access: RequestAccess = {},
+  ): Promise<PlannerRun> {
+    return this.request<PlannerRun>(`/projects/${projectId}/planner-runs`, {
       method: "POST",
       json: { floorplan_upload_id: floorplanUploadId },
+      headers: accessHeaders(access),
     });
   }
 
-  getReview(projectId: UUID): Promise<Review> {
-    return this.request<Review>(`/projects/${projectId}/review`);
+  createDrawnFloorplan(
+    projectId: UUID,
+    canvasPreset: CanvasPreset,
+    access: RequestAccess = {},
+  ): Promise<Project> {
+    return this.request<Project>(`/projects/${projectId}/drawn-floorplan`, {
+      method: "POST",
+      json: { canvas_preset: canvasPreset },
+      headers: accessHeaders(access),
+    });
+  }
+
+  saveDrawnFloorplanGrid(
+    projectId: UUID,
+    struct: number[][],
+    access: RequestAccess = {},
+  ): Promise<DrawnFloorplanGridResponse> {
+    return this.request<DrawnFloorplanGridResponse>(`/projects/${projectId}/drawn-floorplan/grid`, {
+      method: "PUT",
+      json: { struct },
+      headers: accessHeaders(access),
+    });
+  }
+
+  getPlannerRun(plannerRunId: UUID, access: RequestAccess = {}): Promise<PlannerRun> {
+    return this.request<PlannerRun>(`/planner-runs/${plannerRunId}`, {
+      headers: accessHeaders(access),
+    });
+  }
+
+  getReview(projectId: UUID, access: RequestAccess = {}, stage?: string): Promise<Review> {
+    const query = stage ? `?stage=${encodeURIComponent(stage)}` : "";
+    return this.request<Review>(`/projects/${projectId}/review${query}`, {
+      headers: accessHeaders(access),
+    });
   }
 
   saveReviewMarkers(
     projectId: UUID,
     body: {
-      main_entry_json: number[] | null;
-      electric_board_json: number[] | null;
+      main_entry_json?: number[] | null;
+      alarm_panel_location_json?: number[] | null;
+      electric_board_json?: number[] | null;
+      alarm_panel_criteria_json?: Record<string, unknown> | null;
+      room_names_json?: Array<Record<string, unknown>> | null;
+      current_step?: string | null;
       struct_patch_json?: Array<Record<string, number>>;
     },
+    access: RequestAccess = {},
   ): Promise<Review> {
+    const json: JsonBody = { ...body };
+    if ("struct_patch_json" in body) json.struct_patch_json = body.struct_patch_json ?? [];
     return this.request<Review>(`/projects/${projectId}/review`, {
       method: "PATCH",
-      json: { ...body, struct_patch_json: body.struct_patch_json ?? [] },
+      json,
+      headers: accessHeaders(access),
     });
   }
 
-  approveReview(projectId: UUID): Promise<Review> {
+  approveReview(projectId: UUID, access: RequestAccess = {}): Promise<Review> {
     return this.request<Review>(`/projects/${projectId}/review/approve`, {
       method: "POST",
+      headers: accessHeaders(access),
     });
   }
 
-  generateRisk(projectId: UUID, options: { regenerate?: boolean } = {}): Promise<Risk> {
+  generateRisk(projectId: UUID, options: { regenerate?: boolean } = {}, access: RequestAccess = {}): Promise<Risk> {
     const query = options.regenerate ? "?regenerate=true" : "";
     return this.request<Risk>(`/projects/${projectId}/risk${query}`, {
       method: "POST",
+      headers: accessHeaders(access),
     });
   }
 
-  generateProposals(projectId: UUID): Promise<ProposalList> {
+  generateProposals(projectId: UUID, access: RequestAccess = {}): Promise<ProposalList> {
     return this.request<ProposalList>(`/projects/${projectId}/proposals`, {
       method: "POST",
       json: {},
+      headers: accessHeaders(access),
     });
   }
 
-  listProposals(projectId: UUID): Promise<ProposalList> {
-    return this.request<ProposalList>(`/projects/${projectId}/proposals`);
+  listProposals(projectId: UUID, access: RequestAccess = {}): Promise<ProposalList> {
+    return this.request<ProposalList>(`/projects/${projectId}/proposals`, {
+      headers: accessHeaders(access),
+    });
   }
 
-  selectProposal(projectId: UUID, proposalId: UUID): Promise<{ selected_proposal_id: UUID }> {
+  selectProposal(
+    projectId: UUID,
+    proposalId: UUID,
+    access: RequestAccess = {},
+  ): Promise<{ selected_proposal_id: UUID }> {
     return this.request<{ selected_proposal_id: UUID }>(`/projects/${projectId}/proposal-selection`, {
       method: "POST",
       json: { proposal_id: proposalId },
+      headers: accessHeaders(access),
     });
   }
 
-  createKitPriceSnapshot(projectId: UUID, proposalId: UUID): Promise<KitPriceSnapshot> {
+  createKitPriceSnapshot(projectId: UUID, proposalId: UUID, access: RequestAccess = {}): Promise<KitPriceSnapshot> {
     return this.request<KitPriceSnapshot>(`/projects/${projectId}/kit-price-snapshots`, {
       method: "POST",
       json: { proposal_id: proposalId },
+      headers: accessHeaders(access),
     });
   }
 
@@ -152,6 +238,7 @@ export class ApiClient {
         country?: string;
       };
     },
+    access: RequestAccess = {},
   ): Promise<CheckoutSession> {
     return this.request<CheckoutSession>("/checkout-sessions", {
       method: "POST",
@@ -160,6 +247,7 @@ export class ApiClient {
         kit_price_snapshot_id: snapshotId,
         ...body,
       },
+      headers: accessHeaders(access),
     });
   }
 
@@ -202,6 +290,28 @@ export class ApiClient {
   getAdminOrder(adminToken: string, orderId: UUID): Promise<AdminOrderDetail> {
     return this.request<AdminOrderDetail>(`/admin/orders/${orderId}`, {
       headers: adminHeaders(adminToken),
+    });
+  }
+
+  getAdminOrderMatrix(adminToken: string, orderId: UUID): Promise<AdminOrderMatrix> {
+    return this.request<AdminOrderMatrix>(`/admin/orders/${orderId}/matrix`, {
+      headers: adminHeaders(adminToken),
+    });
+  }
+
+  correctAdminOrderMatrix(
+    adminToken: string,
+    orderId: UUID,
+    body: {
+      pipeline: "detected" | "drawn";
+      struct_patch_json?: Array<Record<string, number>>;
+      struct?: number[][];
+    },
+  ): Promise<AdminOrderMatrixCorrectResponse> {
+    return this.request<AdminOrderMatrixCorrectResponse>(`/admin/orders/${orderId}/matrix`, {
+      method: "POST",
+      headers: adminHeaders(adminToken),
+      json: body,
     });
   }
 
@@ -331,6 +441,91 @@ export class ApiClient {
     });
   }
 
+  listSalesProjects(actor: SalesActor, filters: { status?: string } = {}): Promise<{ projects: AdminProjectSummary[] }> {
+    const params = new URLSearchParams();
+    if (filters.status) params.set("status", filters.status);
+    const query = params.toString();
+    return this.request<{ projects: AdminProjectSummary[] }>(`/sales/projects${query ? `?${query}` : ""}`, {
+      headers: actorHeaders(actor),
+    });
+  }
+
+  createSalesAssistedProject(actor: SalesActor, body: AssistedProjectCreateBody): Promise<AdminProjectDetail> {
+    return this.request<AdminProjectDetail>("/sales/projects", {
+      method: "POST",
+      headers: actorHeaders(actor),
+      json: body,
+    });
+  }
+
+  createSalesCheckoutLink(
+    actor: SalesActor,
+    projectId: UUID,
+    kitPriceSnapshotId?: UUID,
+  ): Promise<SalesCheckoutLink> {
+    return this.request<SalesCheckoutLink>(`/sales/projects/${projectId}/checkout-link`, {
+      method: "POST",
+      headers: actorHeaders(actor),
+      json: { kit_price_snapshot_id: kitPriceSnapshotId ?? null },
+    });
+  }
+
+  sendAssistantMessage(
+    projectId: UUID,
+    body: {
+      messages: Array<{ role: "user" | "assistant"; content: string }>;
+      step_id: string;
+      lang: "es" | "en";
+    },
+    access: RequestAccess = {},
+  ): Promise<{ answer: string; can_answer: boolean; used_fallback: boolean }> {
+    return this.request(`/projects/${projectId}/assistant/messages`, {
+      method: "POST",
+      headers: accessHeaders(access),
+      json: body,
+    });
+  }
+
+  getAdminAssistantConfig(adminToken: string): Promise<AdminAssistantConfig> {
+    return this.request<AdminAssistantConfig>("/admin/assistant", {
+      headers: adminHeaders(adminToken),
+    });
+  }
+
+  updateAdminAssistantPrompt(
+    adminToken: string,
+    body: AdminAssistantPromptUpdate,
+  ): Promise<AdminAssistantPrompt> {
+    return this.request<AdminAssistantPrompt>("/admin/assistant/prompt", {
+      method: "PUT",
+      headers: adminHeaders(adminToken),
+      json: body,
+    });
+  }
+
+  createAdminAssistantFaqEntry(
+    adminToken: string,
+    body: AdminAssistantFaqEntryCreate,
+  ): Promise<AdminAssistantFaqEntry> {
+    return this.request<AdminAssistantFaqEntry>("/admin/assistant/faq-entries", {
+      method: "POST",
+      headers: adminHeaders(adminToken),
+      json: body,
+    });
+  }
+
+  updateAdminAssistantFaqEntry(
+    adminToken: string,
+    entryId: UUID,
+    body: AdminAssistantFaqEntryUpdate,
+  ): Promise<AdminAssistantFaqEntry> {
+    return this.request<AdminAssistantFaqEntry>(`/admin/assistant/faq-entries/${entryId}`, {
+      method: "PATCH",
+      headers: adminHeaders(adminToken),
+      json: body,
+    });
+  }
+
   private async request<T>(
     path: string,
     options: {
@@ -376,6 +571,22 @@ function adminHeaders(adminToken: string): HeadersInit {
   return { "X-Admin-Token": adminToken };
 }
 
+function actorHeaders(actor: SalesActor | null | undefined): HeadersInit | undefined {
+  if (!actor) return undefined;
+  return {
+    "X-Actor-Role": actor.role,
+    "X-Actor-Email": actor.email,
+  };
+}
+
+function accessHeaders(access: RequestAccess): HeadersInit | undefined {
+  const headers = new Headers(actorHeaders(access.actor));
+  let hasHeaders = Boolean(access.actor);
+  if (access.entryContext) headers.set("X-Entry-Context", access.entryContext);
+  hasHeaders ||= Boolean(access.entryContext);
+  return hasHeaders ? headers : undefined;
+}
+
 async function safeJson(response: Response): Promise<unknown> {
   try {
     return await response.json();
@@ -383,5 +594,71 @@ async function safeJson(response: Response): Promise<unknown> {
     return null;
   }
 }
+
+export type AdminAssistantPrompt = {
+  prompt_id: UUID;
+  version: number;
+  system_prompt: string;
+  fallback_idk_es: string;
+  fallback_idk_en: string;
+  fallback_no_price_es: string;
+  fallback_no_price_en: string;
+  fallback_out_of_scope_es: string;
+  fallback_out_of_scope_en: string;
+  is_active: boolean;
+  created_by: string;
+  created_at: string;
+  updated_at: string;
+};
+
+export type AdminAssistantPromptUpdate = {
+  system_prompt: string;
+  fallback_idk_es: string;
+  fallback_idk_en: string;
+  fallback_no_price_es: string;
+  fallback_no_price_en: string;
+  fallback_out_of_scope_es: string;
+  fallback_out_of_scope_en: string;
+};
+
+export type AdminAssistantFaqEntry = {
+  entry_id: UUID;
+  entry_key: string;
+  step: string;
+  scope: string;
+  needs_project: string | null;
+  q_es: string;
+  q_en: string;
+  a_es: string;
+  a_en: string;
+  enabled: boolean;
+  sort_order: number;
+  updated_by: string;
+  created_at: string;
+  updated_at: string;
+};
+
+export type AdminAssistantFaqEntryCreate = {
+  entry_key: string;
+  step: string;
+  scope: string;
+  needs_project?: string | null;
+  q_es: string;
+  q_en: string;
+  a_es: string;
+  a_en: string;
+  enabled?: boolean;
+  sort_order?: number;
+};
+
+export type AdminAssistantFaqEntryUpdate = Partial<AdminAssistantFaqEntryCreate> & {
+  enabled?: boolean;
+  sort_order?: number;
+};
+
+export type AdminAssistantConfig = {
+  prompt: AdminAssistantPrompt;
+  entries: AdminAssistantFaqEntry[];
+};
 
 export const api = new ApiClient();

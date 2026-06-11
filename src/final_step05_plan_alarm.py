@@ -23,6 +23,7 @@ from __future__ import annotations
 
 import argparse
 import csv
+import json
 from pathlib import Path
 from typing import Any
 
@@ -277,6 +278,15 @@ def run(
     mx = cfg.get("matrix") or {}
     cell_cm = float(mx.get("cell_size_cm", 5))
     cell_size_m = cell_cm / 100.0
+    bundle_path = step04_dir / "review_bundle.json"
+    if bundle_path.is_file():
+        try:
+            bundle_doc = json.loads(bundle_path.read_text(encoding="utf-8"))
+            bundle_cell_size_m = bundle_doc.get("cell_size_m")
+            if bundle_cell_size_m is not None:
+                cell_size_m = float(bundle_cell_size_m)
+        except (OSError, TypeError, ValueError, json.JSONDecodeError):
+            pass
 
     struct_path = step04_dir / "final_structure_matrix.npy"
     room_path = step04_dir / "final_rooms_matrix.npy"

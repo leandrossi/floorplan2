@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" role="img" aria-labelledby="title desc" viewBox="0 0 64 64">
+  <title id="title">Set up security</title>
+  <desc id="desc">Security setup icon with a shield, check mark, and arched Italian doorway detail.</desc>
+  <g fill="none" stroke="currentColor" stroke-linecap="square" stroke-linejoin="miter" stroke-width="2.75">
+    <path d="M32 5l23 9v16c0 14-9 23-23 29-14-6-23-15-23-29v-16z" />
+    <path d="M22 35l8 8 17-22" />
+    <path d="M24 25v-7h16v7" />
+    <path d="M24 18c0-9 16-9 16 0" />
+    <path d="M18 14h5M41 14h5" />
+  </g>
+</svg>

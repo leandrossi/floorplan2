@@ -2,6 +2,8 @@ from sqlalchemy.orm import Session
 
 from app.db.base import Base
 from app.db.models import (
+    AssistantFaqEntry,
+    AssistantPrompt,
     CheckoutSession,
     Customer,
     Email,
@@ -40,7 +42,14 @@ def test_metadata_contains_foundational_tables() -> None:
         "checkout_sessions",
         "orders",
         "emails",
+        "assistant_prompts",
+        "assistant_faq_entries",
     }
+    assert {
+        "room_names_json",
+        "alarm_panel_location_json",
+        "alarm_panel_criteria_json",
+    } <= set(Base.metadata.tables["reviews"].columns.keys())
 
 
 def test_session_factory_from_test_database_url(monkeypatch) -> None:

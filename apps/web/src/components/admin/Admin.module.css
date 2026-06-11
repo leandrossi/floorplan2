@@ -404,6 +404,23 @@
   gap: 16px;
 }
 
+.textArea {
+  background: #fff;
+  border: 1px solid var(--admin-rule);
+  border-radius: 8px;
+  font: inherit;
+  padding: 10px 12px;
+  resize: vertical;
+  width: 100%;
+}
+
+.checkboxRow {
+  align-items: center;
+  display: flex;
+  font-size: 14px;
+  gap: 8px;
+}
+
 .sectionTitle {
   display: grid;
   gap: 7px;
@@ -941,6 +958,180 @@ a.assetCard:hover {
   color: var(--admin-muted);
 }
 
+.planGrid {
+  display: grid;
+  gap: 12px;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+.planCard {
+  background: #f5f7fb;
+  border: 1px solid rgba(24, 88, 216, 0.26);
+  border-radius: 2px;
+  color: var(--admin-graphite);
+  display: grid;
+  gap: 8px;
+  padding: 12px;
+}
+
+a.planCard {
+  text-decoration: none;
+}
+
+a.planCard:hover {
+  background: #eef4ff;
+  border-color: var(--admin-blue);
+}
+
+.planCard strong {
+  color: var(--admin-ink);
+}
+
+.planThumb {
+  aspect-ratio: 4 / 3;
+  background: #fff;
+  border: 1px solid var(--admin-rule);
+  border-radius: 2px;
+  display: block;
+  height: auto;
+  object-fit: contain;
+  width: 100%;
+}
+
+.planThumbEmpty,
+.planBadge {
+  align-items: center;
+  display: flex;
+  font-size: 13px;
+  justify-content: center;
+  text-align: center;
+}
+
+.planThumbEmpty {
+  color: var(--admin-muted);
+}
+
+.planBadge {
+  color: var(--admin-ink);
+  font-weight: 600;
+}
+
+.planCardMissing {
+  border-color: var(--admin-rule);
+}
+
+.planCardLink {
+  color: inherit;
+  display: grid;
+  gap: 8px;
+  text-decoration: none;
+}
+
+.planCardLink:hover strong {
+  color: var(--admin-blue);
+}
+
+.modalOverlay {
+  align-items: center;
+  background: rgba(16, 24, 40, 0.58);
+  display: flex;
+  inset: 0;
+  justify-content: center;
+  padding: 24px;
+  position: fixed;
+  z-index: 40;
+}
+
+.modalPanel {
+  background: #fff;
+  border: 1px solid var(--admin-rule);
+  display: grid;
+  gap: 0;
+  max-height: calc(100vh - 48px);
+  max-width: min(1100px, 100%);
+  overflow: auto;
+  width: 100%;
+}
+
+.modalHeader,
+.modalBody,
+.modalFooter {
+  padding: 16px 18px;
+}
+
+.modalHeader {
+  align-items: center;
+  border-bottom: 1px solid var(--admin-rule);
+  display: flex;
+  justify-content: space-between;
+}
+
+.modalHeader h2 {
+  font-size: 20px;
+  margin: 0;
+}
+
+.modalClose {
+  background: transparent;
+  border: 1px solid var(--admin-rule);
+  border-radius: 2px;
+  cursor: pointer;
+  padding: 6px 10px;
+}
+
+.modalFooter {
+  border-top: 1px solid var(--admin-rule);
+}
+
+.modalActions {
+  display: flex;
+  gap: 10px;
+  justify-content: flex-end;
+}
+
+.matrixToolRow {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-bottom: 12px;
+}
+
+.segmentedButton,
+.segmentedActive {
+  background: #fff;
+  border: 1px solid var(--admin-rule);
+  border-radius: 2px;
+  cursor: pointer;
+  font-size: 13px;
+  padding: 6px 10px;
+}
+
+.segmentedActive {
+  background: #eef4ff;
+  border-color: var(--admin-blue);
+  color: var(--admin-ink);
+  font-weight: 600;
+}
+
+.matrixToolSelect {
+  align-items: center;
+  display: inline-flex;
+  font-size: 13px;
+  gap: 8px;
+}
+
+.artifactDebug {
+  display: grid;
+  gap: 12px;
+}
+
+.artifactSummary {
+  cursor: pointer;
+  color: var(--admin-muted);
+  font-size: 13px;
+  font-weight: 600;
+}
+
 .detailList {
   border: 1px solid var(--admin-rule);
   display: grid;
@@ -1149,6 +1340,7 @@ a.assetCard:hover {
 
   .metricGrid,
   .assetGrid,
+  .planGrid,
   .opsTiles {
     grid-template-columns: 1fr;
   }

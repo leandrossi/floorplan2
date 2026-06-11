@@ -4,7 +4,8 @@ from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy.orm import Session
 
 from app.api_responses import build_project_response
-from app.deps import get_artifact_service, get_db_session, get_project_service
+from app.db.models.projects import Project
+from app.deps import get_artifact_service, get_db_session, get_project_service, require_project_context_access
 from app.schemas.projects import ProjectCreateRequest, ProjectResponse, QualificationUpdateRequest
 from app.services.project_service import ProjectNotFoundError, ProjectService
 
@@ -18,9 +19,11 @@ def create_project(
     projects: ProjectService = Depends(get_project_service),
     artifacts=Depends(get_artifact_service),
 ) -> ProjectResponse:
+    if body.entry_context != "self_serve":
+        raise HTTPException(status_code=403, detail="Public project creation only supports self_serve.")
     project = projects.create_self_serve(
         db,
-        entry_context=body.entry_context,
+        entry_context="self_serve",
         customer_id=body.customer_id,
         property_id=body.property_id,
     )
@@ -31,15 +34,11 @@ def create_project(
 @router.get("/{project_id}", response_model=ProjectResponse)
 def get_project(
     project_id: UUID,
+    project: Project = Depends(require_project_context_access),
     db: Session = Depends(get_db_session),
     projects: ProjectService = Depends(get_project_service),
     artifacts=Depends(get_artifact_service),
 ) -> ProjectResponse:
-    try:
-        project = projects.get(db, project_id)
-    except ProjectNotFoundError as exc:
-        raise HTTPException(status_code=404, detail=str(exc)) from exc
-
     upload = projects.latest_upload(db, project_id)
     run = projects.latest_planner_run(db, project_id)
     return build_project_response(
@@ -55,6 +54,7 @@ def get_project(
 def update_qualification(
     project_id: UUID,
     body: QualificationUpdateRequest,
+    _project: Project = Depends(require_project_context_access),
     db: Session = Depends(get_db_session),
     projects: ProjectService = Depends(get_project_service),
     artifacts=Depends(get_artifact_service),

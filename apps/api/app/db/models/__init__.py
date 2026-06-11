@@ -1,4 +1,5 @@
 from app.db.base import Base
+from app.db.models.assistant import AssistantFaqEntry, AssistantPrompt
 from app.db.models.artifact import Artifact
 from app.db.models.catalog import PriceCatalogItem, Product
 from app.db.models.checkout import CheckoutSession, Email, Order
@@ -14,6 +15,8 @@ from app.db.models.review import Review
 from app.db.models.users import User
 
 __all__ = [
+    "AssistantFaqEntry",
+    "AssistantPrompt",
     "Artifact",
     "Base",
     "CheckoutSession",

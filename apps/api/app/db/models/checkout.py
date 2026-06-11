@@ -107,6 +107,22 @@ class Order(Base, TimestampMixin):
     total_cents: Mapped[int] = mapped_column(Integer, nullable=False)
     currency: Mapped[str] = mapped_column(String(3), nullable=False)
     paid_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    active_kit_price_snapshot_id: Mapped[uuid.UUID | None] = mapped_column(
+        UUID(as_uuid=True),
+        ForeignKey("kit_price_snapshots.id", ondelete="RESTRICT"),
+        nullable=True,
+        index=True,
+    )
+    active_proposal_id: Mapped[uuid.UUID | None] = mapped_column(
+        UUID(as_uuid=True),
+        ForeignKey("proposals.id", ondelete="RESTRICT"),
+        nullable=True,
+        index=True,
+    )
+    price_revision_status: Mapped[str] = mapped_column(String(32), nullable=False, default="original", index=True)
+    revised_total_cents: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    revised_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    revised_by: Mapped[str | None] = mapped_column(String(255), nullable=True)
 
 
 class Email(Base, TimestampMixin):

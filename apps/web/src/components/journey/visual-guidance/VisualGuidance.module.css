@@ -1,0 +1,454 @@
+.guidanceCard,
+.guidanceDrawer {
+  background: #fffdf8;
+  border: 1px solid var(--ops-rule, var(--border));
+  border-radius: 2px;
+  display: grid;
+  gap: 14px;
+  min-width: 0;
+  padding: 14px;
+}
+
+.guidanceCard {
+  box-shadow: none;
+}
+
+.guidanceIntro {
+  display: grid;
+  gap: 6px;
+}
+
+.guidanceKicker {
+  color: var(--ops-blue, var(--primary));
+  font-family: "Cascadia Mono", "Aptos Mono", ui-monospace, monospace;
+  font-size: 11px;
+  font-weight: 750;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+}
+
+.guidanceIntro h3 {
+  color: var(--ops-ink, var(--foreground));
+  font-size: 15px;
+  letter-spacing: 0.08em;
+  line-height: 1.2;
+  margin: 0;
+  text-transform: uppercase;
+}
+
+.guidanceIntro p,
+.posterFigure figcaption,
+.motionSummary,
+.motionStatus {
+  color: var(--ops-muted, var(--muted));
+  line-height: 1.5;
+  margin: 0;
+}
+
+.posterFigure,
+.motionPlayer,
+.gifPanel,
+.expandedGuidance,
+.drawerPanel {
+  display: grid;
+  gap: 12px;
+  margin: 0;
+  min-width: 0;
+}
+
+.posterFigure img,
+.motionStage img,
+.gifStage img {
+  background: white;
+  border: 1px solid var(--ops-rule, var(--border));
+  border-radius: 2px;
+  display: block;
+  object-fit: contain;
+  width: 100%;
+}
+
+.posterFigure img {
+  aspect-ratio: 16 / 9;
+}
+
+.motionStage,
+.gifStage {
+  background:
+    linear-gradient(90deg, rgba(24, 88, 216, 0.05) 1px, transparent 1px),
+    linear-gradient(180deg, rgba(24, 31, 42, 0.045) 1px, transparent 1px),
+    #f8fafc;
+  background-size: 28px 28px;
+  border: 1px solid var(--ops-rule, var(--border));
+  border-radius: 2px;
+  display: grid;
+  min-height: 220px;
+  overflow: hidden;
+  place-items: center;
+}
+
+.motionStage img,
+.gifStage img {
+  border: 0;
+}
+
+.motionControls,
+.guidanceActions {
+  align-items: center;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+
+.motionStatus {
+  font-size: 13px;
+}
+
+.drawerPanel {
+  border-top: 1px solid var(--ops-rule, var(--border));
+  padding-top: 14px;
+}
+
+.guidanceLauncher {
+  align-items: center;
+  background: #fffdf8;
+  border: 1px solid var(--ops-rule, var(--border));
+  border-radius: 2px;
+  display: flex;
+  gap: 16px;
+  justify-content: space-between;
+  min-width: 0;
+  padding: 14px;
+}
+
+.guidanceLauncherText {
+  display: grid;
+  gap: 4px;
+  min-width: 0;
+}
+
+.guidanceLauncherText strong {
+  color: var(--ops-ink, var(--foreground));
+  font-size: 14px;
+  line-height: 1.3;
+}
+
+.guidanceLauncherText span:last-child {
+  color: var(--ops-muted, var(--muted));
+  font-size: 13px;
+  line-height: 1.45;
+}
+
+.modalOverlay {
+  align-items: center;
+  background: rgba(16, 24, 40, 0.58);
+  display: flex;
+  inset: 0;
+  justify-content: center;
+  padding: 24px;
+  position: fixed;
+  z-index: 80;
+}
+
+.modalPanel {
+  background: #fffdf8;
+  border: 1px solid var(--ops-rule, var(--border));
+  border-radius: 2px;
+  box-shadow: 0 24px 80px rgba(23, 27, 34, 0.22);
+  display: grid;
+  max-height: calc(100dvh - 48px);
+  overflow: hidden;
+  width: min(960px, calc(100vw - 32px));
+}
+
+.modalHeader {
+  align-items: start;
+  border-bottom: 1px solid var(--ops-rule, var(--border));
+  display: grid;
+  gap: 16px;
+  grid-template-columns: minmax(0, 1fr) auto;
+  padding: 16px 18px;
+}
+
+.modalHeaderText {
+  display: grid;
+  gap: 6px;
+  min-width: 0;
+}
+
+.modalHeader h2 {
+  color: var(--ops-ink, var(--foreground));
+  font-size: 22px;
+  letter-spacing: 0;
+  line-height: 1.15;
+  margin: 0;
+}
+
+.modalHeader p {
+  color: var(--ops-muted, var(--muted));
+  line-height: 1.45;
+  margin: 0;
+}
+
+.modalClose {
+  background: #fffdf8;
+  border: 1px solid var(--ops-rule, var(--border));
+  border-radius: 2px;
+  color: var(--ops-graphite, var(--foreground));
+  cursor: pointer;
+  font: inherit;
+  font-size: 13px;
+  font-weight: 750;
+  min-height: 36px;
+  padding: 8px 11px;
+  white-space: nowrap;
+}
+
+.modalClose:hover,
+.modalClose:focus-visible {
+  background: var(--ops-blue-soft, #e7efff);
+  border-color: rgba(24, 88, 216, 0.32);
+  color: var(--ops-blue, var(--primary));
+}
+
+.modalBody {
+  display: grid;
+  gap: 14px;
+  min-width: 0;
+  overflow: auto;
+  overscroll-behavior: contain;
+  padding: 16px 18px 18px;
+}
+
+.svgPlayer {
+  display: grid;
+  gap: 12px;
+  min-width: 0;
+}
+
+.svgStage {
+  aspect-ratio: 16 / 9;
+  background:
+    linear-gradient(90deg, rgba(24, 88, 216, 0.05) 1px, transparent 1px),
+    linear-gradient(180deg, rgba(24, 31, 42, 0.045) 1px, transparent 1px),
+    #f8fafc;
+  background-size: 28px 28px;
+  border: 1px solid var(--ops-rule, var(--border));
+  border-radius: 2px;
+  display: grid;
+  max-height: 64dvh;
+  min-height: 0;
+  overflow: hidden;
+  place-items: center;
+}
+
+.svgFrame,
+.svgFallback {
+  background: white;
+  border: 0;
+  display: block;
+  height: 100%;
+  width: 100%;
+}
+
+.svgFallback {
+  object-fit: contain;
+}
+
+.uploadQualityAnimation {
+  background: white;
+  display: block;
+  height: auto;
+  width: 100%;
+}
+
+.animationBlueprint,
+.animationBlueprintMuted {
+  fill: #fffdf8;
+  stroke: rgba(31, 39, 52, 0.24);
+  stroke-width: 2;
+}
+
+.animationBlueprintMuted {
+  fill: #f3f4f6;
+}
+
+.animationGoodPlan rect,
+.animationBadPlan rect {
+  fill: rgba(24, 88, 216, 0.05);
+  stroke: #171b22;
+  stroke-width: 7;
+}
+
+.animationGoodPlan path,
+.animationBadPlan path {
+  fill: none;
+  stroke: #171b22;
+  stroke-linecap: square;
+  stroke-width: 7;
+}
+
+.animationWindow {
+  stroke: #1858d8 !important;
+}
+
+.animationDoor {
+  stroke: #6f7c55 !important;
+}
+
+.animationCrop,
+.animationBlur {
+  opacity: 0.45;
+  stroke: #b84a32 !important;
+}
+
+.animationScan rect {
+  fill: rgba(24, 88, 216, 0.66);
+  filter: drop-shadow(0 0 8px rgba(24, 88, 216, 0.38));
+}
+
+.uploadQualityAnimation[data-playing="true"] .animationScan {
+  animation: guidanceScan 1800ms ease-in-out infinite;
+}
+
+.uploadQualityAnimation[data-playing="false"] .animationScan {
+  animation-play-state: paused;
+}
+
+.animationCalloutGood,
+.animationCalloutBad {
+  opacity: 0;
+}
+
+.animationCalloutGood path,
+.animationCalloutBad path {
+  fill: none;
+  stroke-linecap: round;
+  stroke-width: 4;
+}
+
+.animationCalloutGood path {
+  stroke: #6f7c55;
+}
+
+.animationCalloutBad path {
+  stroke: #b84a32;
+}
+
+.animationCalloutGood rect,
+.animationCalloutBad rect {
+  fill: #fffdf8;
+  stroke-width: 2;
+}
+
+.animationCalloutGood rect {
+  stroke: rgba(111, 124, 85, 0.42);
+}
+
+.animationCalloutBad rect {
+  stroke: rgba(184, 74, 50, 0.42);
+}
+
+.uploadQualityAnimation[data-playing="true"] .animationCalloutGood {
+  animation: guidanceReveal 1800ms ease-in-out infinite;
+}
+
+.uploadQualityAnimation[data-playing="true"] .animationCalloutBad {
+  animation: guidanceReveal 1800ms ease-in-out 360ms infinite;
+}
+
+.animationLegend {
+  fill: none;
+  stroke: rgba(31, 39, 52, 0.62);
+  stroke-linecap: round;
+  stroke-width: 4;
+}
+
+@keyframes guidanceScan {
+  0%,
+  100% {
+    transform: translateX(0);
+  }
+
+  45% {
+    transform: translateX(178px);
+  }
+
+  55% {
+    transform: translateX(288px);
+  }
+
+  90% {
+    transform: translateX(458px);
+  }
+}
+
+@keyframes guidanceReveal {
+  0%,
+  20% {
+    opacity: 0;
+    transform: translateY(4px);
+  }
+
+  35%,
+  78% {
+    opacity: 1;
+    transform: translateY(0);
+  }
+
+  100% {
+    opacity: 0;
+    transform: translateY(-2px);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .uploadQualityAnimation *,
+  .uploadQualityAnimation[data-playing="true"] .animationScan,
+  .uploadQualityAnimation[data-playing="true"] .animationCalloutGood,
+  .uploadQualityAnimation[data-playing="true"] .animationCalloutBad {
+    animation: none !important;
+  }
+}
+
+@media (max-width: 640px) {
+  .guidanceLauncher {
+    align-items: stretch;
+    flex-direction: column;
+  }
+
+  .guidanceLauncher button {
+    width: 100%;
+  }
+
+  .modalOverlay {
+    padding: 12px;
+  }
+
+  .modalPanel {
+    max-height: calc(100dvh - 24px);
+    width: calc(100vw - 24px);
+  }
+
+  .modalHeader {
+    gap: 12px;
+    grid-template-columns: 1fr;
+    padding: 14px;
+  }
+
+  .modalHeader h2 {
+    font-size: 19px;
+  }
+
+  .modalClose {
+    justify-self: start;
+    white-space: normal;
+  }
+
+  .modalBody {
+    padding: 14px;
+  }
+
+  .svgStage {
+    max-height: 48dvh;
+  }
+}

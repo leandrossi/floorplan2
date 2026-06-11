@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import logging
 import time
 import uuid
 from datetime import datetime, timezone
@@ -12,8 +13,11 @@ from app.config import get_settings
 from app.db.models.floorplan_upload import FloorplanUpload
 from app.db.models.planner_run import PlannerRun
 from app.services.artifact_service import ArtifactService
+from app.services.planner_errors import classify_processing_error, public_planner_error_message
 from app.services.planner_orchestrator import PlannerOrchestrator, PlannerRunOutcome
 from app.services.project_service import ProjectService
+
+logger = logging.getLogger(__name__)
 
 
 class PlannerRunNotFoundError(Exception):
@@ -98,11 +102,13 @@ class PlannerRunService:
                 upload_path=str(upload_path),
             )
         except Exception as exc:
+            logger.exception("Planner processing failed for project_id=%s planner_run_id=%s", project_id, run.id)
+            error_code, error_message = classify_processing_error(exc)
             run.status = "failed"
             run.phase = "failed"
             run.progress = 1.0
-            run.error_code = "processing_error"
-            run.error_message = str(exc)
+            run.error_code = error_code
+            run.error_message = error_message
             run.finished_at = datetime.now(timezone.utc)
             run.duration_ms = int((time.perf_counter() - started) * 1000)
             self._projects.set_status(db, project, "failed", current_step="processing")
@@ -122,8 +128,13 @@ class PlannerRunService:
             run.status = "failed"
             run.phase = "failed"
             run.progress = 1.0
-            run.error_code = outcome.error_code or "processing_failed"
-            run.error_message = outcome.error_message
+            if outcome.error_message:
+                error_code, error_message = classify_processing_error(outcome.error_message)
+                run.error_code = outcome.error_code if outcome.error_code and error_code == "processing_failed" else error_code
+                run.error_message = public_planner_error_message(run.error_code, error_message)
+            else:
+                run.error_code = outcome.error_code or "processing_failed"
+                run.error_message = public_planner_error_message(run.error_code, None)
             self._projects.set_status(db, project, "failed", current_step="processing")
 
         db.flush()

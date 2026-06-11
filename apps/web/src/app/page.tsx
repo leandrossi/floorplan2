@@ -1,5 +1,5 @@
-import { LandingPage } from "@/components/journey/LandingPage";
+import { redirect } from "next/navigation";
 
 export default function Page() {
-  return <LandingPage />;
+  redirect("/cliente-final");
 }

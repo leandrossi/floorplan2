@@ -3,6 +3,8 @@ from __future__ import annotations
 from datetime import datetime
 from uuid import UUID
 
+from typing import Literal
+
 from pydantic import BaseModel, Field
 
 from app.schemas.checkout import CheckoutCustomerInput, CheckoutPropertyInput, CheckoutSessionResponse
@@ -52,7 +54,10 @@ class AdminFloorplanLinkResponse(BaseModel):
 
 
 class AdminOrderFloorplansResponse(BaseModel):
+    source: str = "uploaded"
     original: AdminFloorplanLinkResponse | None = None
+    matrix_preview: AdminFloorplanLinkResponse | None = None
+    risk_overlay: AdminFloorplanLinkResponse | None = None
     corrected: AdminFloorplanLinkResponse | None = None
     final_with_devices: AdminFloorplanLinkResponse | None = None
 
@@ -106,7 +111,10 @@ class AdminReviewResponse(BaseModel):
     planner_run_id: UUID
     status: str
     main_entry_json: list[int] | None = None
+    alarm_panel_location_json: list[int] | None = None
     electric_board_json: list[int] | None = None
+    alarm_panel_criteria_json: dict | None = None
+    room_names_json: list[dict] | None = None
     validation: dict | None = None
     approved_artifact_id: UUID | None = None
     corrected_preview_artifact_id: UUID | None = None
@@ -146,6 +154,15 @@ class AdminOrderListResponse(BaseModel):
     orders: list[AdminOrderSummaryResponse] = Field(default_factory=list)
 
 
+class AdminOrderPriceRevisionResponse(BaseModel):
+    price_revision_status: str
+    paid_total_cents: int
+    revised_total_cents: int
+    price_delta_cents: int
+    currency: str
+    line_items: list[OrderLineItemResponse] = Field(default_factory=list)
+
+
 class AdminOrderDetailResponse(AdminOrderSummaryResponse):
     checkout_session_id: UUID
     proposal_id: UUID
@@ -154,9 +171,39 @@ class AdminOrderDetailResponse(AdminOrderSummaryResponse):
     payment_provider_reference: str
     property: AdminPropertyResponse
     line_items: list[OrderLineItemResponse] = Field(default_factory=list)
+    paid_line_items: list[OrderLineItemResponse] = Field(default_factory=list)
+    price_revision: AdminOrderPriceRevisionResponse
     floorplans: AdminOrderFloorplansResponse = Field(default_factory=AdminOrderFloorplansResponse)
     artifacts: list[AdminArtifactResponse] = Field(default_factory=list)
     email_attempts: list[EmailResponse] = Field(default_factory=list)
+
+
+class AdminOrderMatrixResponse(BaseModel):
+    order_id: UUID
+    pipeline: Literal["detected", "drawn"]
+    can_edit: bool
+    edit_blocked_reason: str | None = None
+    struct: list[list[int]] = Field(default_factory=list)
+    rooms: list[list[int]] | None = None
+    rooms_inferred: list[list[int]] | None = None
+    grid_shape: list[int] | None = None
+    struct_patch_json: list[dict] = Field(default_factory=list)
+    main_entry_json: list[int] | None = None
+    alarm_panel_location_json: list[int] | None = None
+    validation: dict | None = None
+    matrix_preview_url: str | None = None
+    planner_run_id: UUID | None = None
+
+
+class AdminOrderMatrixCorrectRequest(BaseModel):
+    pipeline: Literal["detected", "drawn"]
+    struct_patch_json: list[dict] | None = None
+    struct: list[list[int]] | None = None
+
+
+class AdminOrderMatrixCorrectResponse(BaseModel):
+    floorplans: AdminOrderFloorplansResponse
+    price: AdminOrderPriceRevisionResponse
 
 
 class AdminFulfillmentUpdateRequest(BaseModel):

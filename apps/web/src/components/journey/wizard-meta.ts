@@ -11,21 +11,20 @@ export const wizardStepMeta: WizardStepMeta[] = journeySteps.map((step, index) =
   id: step.id,
   code: String(index + 1).padStart(2, "0"),
   label: step.label,
-  meta:
-    step.id === "plan-validation"
-      ? "Canvas"
-      : step.id === "main-entry" || step.id === "electric-board"
-        ? "Mark"
-      : step.id === "upload"
-        ? "File"
-        : step.id === "checkout"
-          ? "Pay"
-          : step.id === "confirmation"
-            ? "Done"
-            : "Step",
+  meta: metaForStep(step.id),
 }));
 
 export function wizardMetaForStep(step: JourneyStep): WizardStepMeta {
   const index = stepIndex(step);
   return wizardStepMeta[index] ?? wizardStepMeta[0];
+}
+
+function metaForStep(step: JourneyStep): string {
+  if (step === "plan-validation") return "Canvas";
+  if (step === "room-naming") return "Names";
+  if (step === "main-entry" || step === "alarm-panel-location" || step === "electric-board") return "Mark";
+  if (step === "upload") return "File";
+  if (step === "checkout") return "Pay";
+  if (step === "confirmation") return "Done";
+  return "Step";
 }

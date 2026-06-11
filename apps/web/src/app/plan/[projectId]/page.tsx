@@ -1,6 +1,6 @@
-import { PlanJourney } from "@/components/journey/PlanJourney";
+import { LegacyPlanRedirect } from "@/components/journey/LegacyPlanRedirect";
 
 export default async function Page({ params }: { params: Promise<{ projectId: string }> }) {
   const { projectId } = await params;
-  return <PlanJourney projectId={projectId} />;
+  return <LegacyPlanRedirect projectId={projectId} />;
 }

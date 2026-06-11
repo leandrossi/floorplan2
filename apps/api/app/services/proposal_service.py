@@ -1,6 +1,10 @@
 from __future__ import annotations
 
+import json
 import uuid
+from pathlib import Path
+from typing import Any
+from urllib.parse import unquote, urlparse
 
 from sqlalchemy.orm import Session
 
@@ -64,6 +68,9 @@ class ProposalService:
         project = self._projects.get(db, project_id)
         review = self._reviews.latest_approved(db, project_id)
         bundle = self._reviews.review_bundle_for(db, review)
+        room_name_errors = self._reviews.room_name_blocking_errors(review, bundle)
+        if room_name_errors:
+            raise ReviewNotReadyError("; ".join(room_name_errors))
         approved = db.get(Artifact, review.approved_artifact_id) if review.approved_artifact_id else None
         if approved is None:
             raise ProposalGenerationError("Approved review artifact not found.")
@@ -120,7 +127,7 @@ class ProposalService:
                 continue
 
             proposal.summary_text = result.proposal_summary
-            proposal.devices_json = list(result.devices)
+            proposal.devices_json = self._enrich_devices_with_room_labels(list(result.devices), review, bundle)
             proposal.device_counts_json = dict(result.counts_by_type)
             proposal.total_devices = sum(result.counts_by_type.values()) or len(result.devices)
             proposal.grid_h = result.grid_h
@@ -316,6 +323,138 @@ class ProposalService:
         if proposal.security_level == "maximum":
             return "Maximum adds more devices for broader coverage."
         return "Basic keeps the plan focused on essential devices."
+
+    def _enrich_devices_with_room_labels(
+        self,
+        devices: list[dict[str, Any]],
+        review,
+        bundle: Artifact,
+    ) -> list[dict[str, Any]]:
+        room_names = self._room_names_by_key(review.room_names_json)
+        if not room_names:
+            return devices
+
+        payload = self._load_bundle_payload(bundle.storage_uri)
+        enriched: list[dict[str, Any]] = []
+        groups: dict[tuple[str, str], int] = {}
+        for device in devices:
+            next_device = dict(device)
+            device_type = str(next_device.get("device_type") or next_device.get("type") or "device")
+            type_label = self._device_type_label(device_type)
+            room_key = self._device_room_key(next_device, payload)
+            room_name = room_names.get(room_key) if room_key else None
+            if not room_name:
+                room_name = "Outdoor"
+            next_device["_display_type_label"] = type_label
+            next_device["_display_room_name"] = room_name
+            groups[(type_label, room_name)] = groups.get((type_label, room_name), 0) + 1
+            enriched.append(next_device)
+
+        seen: dict[tuple[str, str], int] = {}
+        for device in enriched:
+            type_label = str(device.pop("_display_type_label"))
+            room_name = str(device.pop("_display_room_name"))
+            key = (type_label, room_name)
+            seen[key] = seen.get(key, 0) + 1
+            suffix = f" {seen[key]}" if groups[key] > 1 else ""
+            display_label = f"{type_label} {room_name}{suffix}"
+            device["display_label"] = display_label
+            device["label"] = display_label
+        return enriched
+
+    def _device_room_key(self, device: dict[str, Any], payload: dict[str, Any] | None) -> str | None:
+        raw_room_id = device.get("room_id")
+        if isinstance(raw_room_id, str) and raw_room_id:
+            return raw_room_id
+        if payload is None:
+            return None
+
+        cell = device.get("cell")
+        if not isinstance(cell, (list, tuple)) or len(cell) < 2:
+            return None
+        row = self._int_value(cell[0])
+        col = self._int_value(cell[1])
+        if row is None or col is None:
+            return None
+
+        direct = self._room_key_at(payload, row, col)
+        if direct:
+            return direct
+
+        adjacent = [
+            self._room_key_at(payload, row + dr, col + dc)
+            for dr, dc in ((-1, 0), (0, -1), (0, 1), (1, 0))
+        ]
+        candidates = sorted({room_key for room_key in adjacent if room_key})
+        return candidates[0] if candidates else None
+
+    def _room_key_at(self, payload: dict[str, Any], row: int, col: int) -> str | None:
+        struct = payload.get("struct")
+        if self._matrix_value(struct, row, col) != 4:
+            return None
+
+        detected = self._matrix_value(payload.get("rooms"), row, col)
+        if detected is not None and detected > 0:
+            return f"room_{detected}"
+
+        inferred = self._matrix_value(payload.get("rooms_inferred"), row, col)
+        if inferred is not None and inferred != 0:
+            return f"room_inferred_{abs(inferred)}"
+        return None
+
+    def _room_names_by_key(self, room_names_json: list[dict[str, Any]] | None) -> dict[str, str]:
+        if not isinstance(room_names_json, list):
+            return {}
+        names: dict[str, str] = {}
+        for row in room_names_json:
+            if not isinstance(row, dict):
+                continue
+            room_key = row.get("room_key")
+            name = row.get("name")
+            if not isinstance(room_key, str) or not isinstance(name, str):
+                continue
+            normalized = " ".join(name.strip().split())
+            if normalized:
+                names[room_key] = normalized
+        return names
+
+    def _load_bundle_payload(self, storage_uri: str) -> dict[str, Any] | None:
+        path = self._artifact_path(storage_uri)
+        if not path.is_file():
+            return None
+        try:
+            payload = json.loads(path.read_text(encoding="utf-8"))
+        except (OSError, json.JSONDecodeError):
+            return None
+        return payload if isinstance(payload, dict) else None
+
+    def _artifact_path(self, storage_uri: str) -> Path:
+        if storage_uri.startswith("file://"):
+            parsed = urlparse(storage_uri)
+            return Path(unquote(parsed.path))
+        return Path(storage_uri)
+
+    def _matrix_value(self, matrix: Any, row: int, col: int) -> int | None:
+        if not isinstance(matrix, list) or row < 0 or row >= len(matrix):
+            return None
+        values = matrix[row]
+        if not isinstance(values, list) or col < 0 or col >= len(values):
+            return None
+        return self._int_value(values[col])
+
+    def _int_value(self, value: Any) -> int | None:
+        try:
+            return int(value)
+        except (TypeError, ValueError):
+            return None
+
+    def _device_type_label(self, device_type: str) -> str:
+        labels = {
+            "pir": "PIR",
+            "magnetic": "Magnetic",
+        }
+        normalized = device_type.strip().lower()
+        return labels.get(normalized, normalized.replace("_", " ").title() or "Device")
 
     def _record_event(self, db: Session, event_name: str, *, project_id: uuid.UUID, **properties) -> None:
         if self._events is None:

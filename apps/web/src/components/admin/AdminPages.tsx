@@ -2,7 +2,13 @@
 
 import { FormEvent, ReactNode, useEffect, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
-import { api } from "@/lib/api";
+import {
+  api,
+  type AdminAssistantConfig,
+  type AdminAssistantFaqEntry,
+  type AdminAssistantFaqEntryCreate,
+  type AdminAssistantPromptUpdate,
+} from "@/lib/api";
 import { clearAdminToken, getAdminToken, setAdminToken } from "@/lib/adminAuth";
 import { formatCents } from "@/lib/money";
 import type {
@@ -14,6 +20,7 @@ import type {
   AdminFloorplanLink,
   AdminOrderFloorplans,
   AdminOrderDetail,
+  AdminOrderMatrixCorrectResponse,
   AdminOrderSummary,
   AdminProjectDetail,
   AdminProjectSummary,
@@ -21,9 +28,11 @@ import type {
   UUID,
 } from "@/lib/types";
 import { Alert, Button, Card, Field, Loading, SelectInput, TextInput } from "@/components/ui";
+import { AdminMatrixEditor } from "./AdminMatrixEditor";
 import styles from "./Admin.module.css";
 
 const fulfillmentStatuses = ["new", "processing", "ready_to_schedule", "scheduled", "fulfilled", "cancelled"];
+const matrixEditableFulfillmentStatuses = new Set(["new", "processing"]);
 
 const navItems = [
   { href: "/admin", label: "Overview", code: "00", meta: "Ops" },
@@ -32,6 +41,7 @@ const navItems = [
   { href: "/admin/fulfillment", label: "Fulfillment", code: "03", meta: "Queue" },
   { href: "/admin/projects", label: "Projects", code: "04", meta: "Plans" },
   { href: "/admin/projects/new", label: "Assist", code: "05", meta: "New" },
+  { href: "/admin/assistant", label: "Assistant", code: "06", meta: "FAQ" },
 ];
 
 export function AdminLoginPage() {
@@ -304,9 +314,28 @@ export function AdminFulfillmentPage() {
 export function AdminOrderDetailPage({ orderId }: { orderId: UUID }) {
   const [order, setOrder] = useState<AdminOrderDetail | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
+  const [matrixEditorOpen, setMatrixEditorOpen] = useState(false);
   const state = useAdminLoader(async (token) => {
     setOrder(await api.getAdminOrder(token, orderId));
   });
+
+  async function refreshOrder() {
+    const token = requireToken();
+    if (!token) return;
+    setOrder(await api.getAdminOrder(token, orderId));
+  }
+
+  function handleMatrixSaved(response: AdminOrderMatrixCorrectResponse) {
+    if (!order) return;
+    setOrder({
+      ...order,
+      floorplans: response.floorplans,
+      line_items: response.price.line_items,
+      paid_line_items: order.paid_line_items.length ? order.paid_line_items : order.line_items,
+      price_revision: response.price,
+    });
+    setNotice("Matrix corrected. Risk, device plan, and kit price were recalculated.");
+  }
 
   async function updateFulfillment(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -339,15 +368,40 @@ export function AdminOrderDetailPage({ orderId }: { orderId: UUID }) {
               <DetailList
                 items={[
                   { label: "Payment", value: <StatusPill value={order.payment_status} /> },
-                  { label: "Total paid", value: formatCents(order.total_cents, order.currency) },
+                  { label: "Total paid", value: formatCents(order.price_revision.paid_total_cents, order.currency) },
+                  {
+                    label: "Revised total",
+                    value:
+                      order.price_revision.price_revision_status === "price_adjusted"
+                        ? formatCents(order.price_revision.revised_total_cents, order.currency)
+                        : "Same as paid",
+                  },
+                  {
+                    label: "Price delta",
+                    value:
+                      order.price_revision.price_delta_cents === 0
+                        ? "No change"
+                        : formatCents(order.price_revision.price_delta_cents, order.currency),
+                  },
+                  { label: "Revision", value: <StatusPill value={order.price_revision.price_revision_status} /> },
                   { label: "Selected proposal", value: order.selected_security_level },
                   { label: "Provider reference", value: order.payment_provider_reference },
                 ]}
               />
+              {order.price_revision.price_revision_status === "price_adjusted" ? (
+                <Alert tone="info">Kit price was recalculated after a matrix correction. Reconcile payment offline.</Alert>
+              ) : null}
             </Card>
-            <FloorplanLinks floorplans={order.floorplans} />
+            <OrderPlans
+              canEditMatrix={matrixEditableFulfillmentStatuses.has(order.fulfillment_status)}
+              floorplans={order.floorplans}
+              onEditMatrix={() => {
+                if (!requireToken()) return;
+                setMatrixEditorOpen(true);
+              }}
+            />
             <Card>
-              <SectionTitle title="Kit line items" subtitle="Physical devices included in this paid order." />
+              <SectionTitle title="Kit line items" subtitle="Current kit after any admin matrix corrections." />
               <div className={styles.lineItemList}>
                 {order.line_items.map((item) => (
                   <div className={styles.lineItem} key={item.sku}>
@@ -383,6 +437,17 @@ export function AdminOrderDetailPage({ orderId }: { orderId: UUID }) {
             <ArtifactList artifacts={order.artifacts} />
           </div>
         </div>
+      ) : null}
+      {matrixEditorOpen ? (
+        <AdminMatrixEditor
+          adminToken={getAdminToken() ?? ""}
+          onClose={() => setMatrixEditorOpen(false)}
+          onSaved={(response) => {
+            handleMatrixSaved(response);
+            void refreshOrder();
+          }}
+          orderId={orderId}
+        />
       ) : null}
     </AdminShell>
   );
@@ -780,6 +845,237 @@ export function AdminCatalogPage() {
   );
 }
 
+export function AdminAssistantPage() {
+  const [config, setConfig] = useState<AdminAssistantConfig | null>(null);
+  const [refreshKey, setRefreshKey] = useState(0);
+  const [notice, setNotice] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const state = useAdminLoader(async (token) => {
+    setConfig(await api.getAdminAssistantConfig(token));
+  }, [refreshKey]);
+
+  async function savePrompt(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const token = requireToken();
+    if (!token || !config) return;
+    const form = new FormData(event.currentTarget);
+    const body: AdminAssistantPromptUpdate = {
+      system_prompt: String(form.get("system_prompt") ?? ""),
+      fallback_idk_es: String(form.get("fallback_idk_es") ?? ""),
+      fallback_idk_en: String(form.get("fallback_idk_en") ?? ""),
+      fallback_no_price_es: String(form.get("fallback_no_price_es") ?? ""),
+      fallback_no_price_en: String(form.get("fallback_no_price_en") ?? ""),
+      fallback_out_of_scope_es: String(form.get("fallback_out_of_scope_es") ?? ""),
+      fallback_out_of_scope_en: String(form.get("fallback_out_of_scope_en") ?? ""),
+    };
+    setError(null);
+    setNotice(null);
+    try {
+      await api.updateAdminAssistantPrompt(token, body);
+      setNotice("Assistant prompt saved.");
+      setRefreshKey((value) => value + 1);
+    } catch (exc) {
+      setError(messageFrom(exc, "Could not save assistant prompt."));
+    }
+  }
+
+  async function createEntry(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const token = requireToken();
+    if (!token) return;
+    const form = new FormData(event.currentTarget);
+    const body: AdminAssistantFaqEntryCreate = {
+      entry_key: String(form.get("entry_key") ?? "").trim(),
+      step: String(form.get("step") ?? "").trim(),
+      scope: String(form.get("scope") ?? "").trim(),
+      needs_project: String(form.get("needs_project") ?? "").trim() || null,
+      q_es: String(form.get("q_es") ?? "").trim(),
+      q_en: String(form.get("q_en") ?? "").trim(),
+      a_es: String(form.get("a_es") ?? "").trim(),
+      a_en: String(form.get("a_en") ?? "").trim(),
+      enabled: form.get("enabled") === "on",
+      sort_order: Number(form.get("sort_order") ?? 0),
+    };
+    setError(null);
+    setNotice(null);
+    try {
+      await api.createAdminAssistantFaqEntry(token, body);
+      event.currentTarget.reset();
+      setNotice(`FAQ ${body.entry_key} created.`);
+      setRefreshKey((value) => value + 1);
+    } catch (exc) {
+      setError(messageFrom(exc, "Could not create FAQ entry."));
+    }
+  }
+
+  async function saveEntry(entry: AdminAssistantFaqEntry, event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const token = requireToken();
+    if (!token) return;
+    const form = new FormData(event.currentTarget);
+    setError(null);
+    setNotice(null);
+    try {
+      await api.updateAdminAssistantFaqEntry(token, entry.entry_id, {
+        step: String(form.get("step") ?? entry.step),
+        scope: String(form.get("scope") ?? entry.scope),
+        needs_project: String(form.get("needs_project") ?? "") || null,
+        q_es: String(form.get("q_es") ?? entry.q_es),
+        q_en: String(form.get("q_en") ?? entry.q_en),
+        a_es: String(form.get("a_es") ?? entry.a_es),
+        a_en: String(form.get("a_en") ?? entry.a_en),
+        enabled: form.get("enabled") === "on",
+        sort_order: Number(form.get("sort_order") ?? entry.sort_order),
+      });
+      setNotice(`FAQ ${entry.entry_key} updated.`);
+      setRefreshKey((value) => value + 1);
+    } catch (exc) {
+      setError(messageFrom(exc, "Could not update FAQ entry."));
+    }
+  }
+
+  return (
+    <AdminShell title="Assistant" subtitle="Edit the wizard assistant prompt and FAQ entries used at runtime.">
+      {notice ? <Alert tone="success">{notice}</Alert> : null}
+      {error ? <Alert tone="danger">{error}</Alert> : null}
+      {state.loading ? <Loading label="Loading assistant config" /> : null}
+      {state.error ? <Alert tone="danger">{state.error}</Alert> : null}
+      {config ? (
+        <div className={styles.catalogConsole}>
+          <Card className={styles.commandPanel}>
+            <form className={styles.form} onSubmit={savePrompt}>
+              <SectionTitle
+                title="System prompt"
+                subtitle={`Active version v${config.prompt.version}. Saving creates a new active version.`}
+              />
+              <Field label="System prompt">
+                <textarea
+                  className={styles.textArea}
+                  defaultValue={config.prompt.system_prompt}
+                  name="system_prompt"
+                  rows={8}
+                  required
+                />
+              </Field>
+              <div className={styles.formGrid}>
+                <Field label="Fallback IDK (ES)">
+                  <TextInput defaultValue={config.prompt.fallback_idk_es} name="fallback_idk_es" required />
+                </Field>
+                <Field label="Fallback IDK (EN)">
+                  <TextInput defaultValue={config.prompt.fallback_idk_en} name="fallback_idk_en" required />
+                </Field>
+                <Field label="Fallback no price (ES)">
+                  <TextInput defaultValue={config.prompt.fallback_no_price_es} name="fallback_no_price_es" required />
+                </Field>
+                <Field label="Fallback no price (EN)">
+                  <TextInput defaultValue={config.prompt.fallback_no_price_en} name="fallback_no_price_en" required />
+                </Field>
+                <Field label="Fallback out of scope (ES)">
+                  <TextInput
+                    defaultValue={config.prompt.fallback_out_of_scope_es}
+                    name="fallback_out_of_scope_es"
+                    required
+                  />
+                </Field>
+                <Field label="Fallback out of scope (EN)">
+                  <TextInput
+                    defaultValue={config.prompt.fallback_out_of_scope_en}
+                    name="fallback_out_of_scope_en"
+                    required
+                  />
+                </Field>
+              </div>
+              <Button type="submit">Save prompt</Button>
+            </form>
+          </Card>
+          <aside className={styles.catalogInspector} aria-label="FAQ entries">
+            <SectionTitle title="FAQ entries" subtitle={`${config.entries.length} entries loaded from the database.`} />
+            <div className={styles.stack}>
+              <Card>
+                <form className={styles.form} onSubmit={createEntry}>
+                  <SectionTitle title="Create FAQ entry" subtitle="Add a new authorized answer for the assistant." />
+                  <div className={styles.formGrid}>
+                    <Field label="Entry key">
+                      <TextInput name="entry_key" placeholder="UP-07" required />
+                    </Field>
+                    <Field label="Step">
+                      <TextInput name="step" placeholder="upload" required />
+                    </Field>
+                    <Field label="Scope">
+                      <TextInput name="scope" placeholder="proceso" required />
+                    </Field>
+                    <Field label="Needs project">
+                      <TextInput name="needs_project" placeholder="price_snapshot" />
+                    </Field>
+                    <Field label="Sort order">
+                      <TextInput defaultValue="0" name="sort_order" type="number" />
+                    </Field>
+                  </div>
+                  <Field label="Question (ES)">
+                    <TextInput name="q_es" required />
+                  </Field>
+                  <Field label="Question (EN)">
+                    <TextInput name="q_en" required />
+                  </Field>
+                  <Field label="Answer (ES)">
+                    <textarea className={styles.textArea} name="a_es" rows={3} required />
+                  </Field>
+                  <Field label="Answer (EN)">
+                    <textarea className={styles.textArea} name="a_en" rows={3} required />
+                  </Field>
+                  <label className={styles.checkboxRow}>
+                    <input defaultChecked name="enabled" type="checkbox" />
+                    Enabled
+                  </label>
+                  <Button type="submit">Create entry</Button>
+                </form>
+              </Card>
+              {config.entries.map((entry) => (
+                <Card key={entry.entry_id}>
+                  <form className={styles.form} onSubmit={(event) => void saveEntry(entry, event)}>
+                    <SectionTitle title={entry.entry_key} subtitle={`${entry.step} · ${entry.scope}`} />
+                    <div className={styles.formGrid}>
+                      <Field label="Step">
+                        <TextInput defaultValue={entry.step} name="step" required />
+                      </Field>
+                      <Field label="Scope">
+                        <TextInput defaultValue={entry.scope} name="scope" required />
+                      </Field>
+                      <Field label="Needs project">
+                        <TextInput defaultValue={entry.needs_project ?? ""} name="needs_project" />
+                      </Field>
+                      <Field label="Sort order">
+                        <TextInput defaultValue={String(entry.sort_order)} name="sort_order" type="number" />
+                      </Field>
+                    </div>
+                    <Field label="Question (ES)">
+                      <TextInput defaultValue={entry.q_es} name="q_es" required />
+                    </Field>
+                    <Field label="Question (EN)">
+                      <TextInput defaultValue={entry.q_en} name="q_en" required />
+                    </Field>
+                    <Field label="Answer (ES)">
+                      <textarea className={styles.textArea} defaultValue={entry.a_es} name="a_es" rows={3} required />
+                    </Field>
+                    <Field label="Answer (EN)">
+                      <textarea className={styles.textArea} defaultValue={entry.a_en} name="a_en" rows={3} required />
+                    </Field>
+                    <label className={styles.checkboxRow}>
+                      <input defaultChecked={entry.enabled} name="enabled" type="checkbox" />
+                      Enabled
+                    </label>
+                    <Button type="submit">Save entry</Button>
+                  </form>
+                </Card>
+              ))}
+            </div>
+          </aside>
+        </div>
+      ) : null}
+    </AdminShell>
+  );
+}
+
 export function AdminAssistedProjectPage() {
   const router = useRouter();
   const [error, setError] = useState<string | null>(null);
@@ -1002,65 +1298,108 @@ function isActiveNav(pathname: string, href: string) {
   return pathname === href || pathname.startsWith(`${href}/`);
 }
 
-function FloorplanLinks({ floorplans }: { floorplans: AdminOrderFloorplans }) {
-  const links = [
-    {
-      key: "original",
-      title: "Original plan",
-      description: "Uploaded floorplan used for this order.",
-      link: floorplans.original,
-    },
-    {
-      key: "corrected",
-      title: "Client-corrected plan",
-      description: "Approved correction preview from review.",
-      link: floorplans.corrected,
-    },
-    {
-      key: "final",
-      title: "Final device plan",
-      description: "Approved package overlay with device placement.",
-      link: floorplans.final_with_devices,
-    },
-  ];
-
+function OrderPlans({
+  canEditMatrix,
+  floorplans,
+  onEditMatrix,
+}: {
+  canEditMatrix: boolean;
+  floorplans: AdminOrderFloorplans;
+  onEditMatrix: () => void;
+}) {
+  const isManual = floorplans.source === "manual";
   return (
     <Card>
-      <SectionTitle title="Floorplans" subtitle="Open the source, corrected, and final device plans in a separate tab." />
-      <div className={styles.assetGrid}>
-        {links.map((item) => (
-          <FloorplanLinkCard description={item.description} key={item.key} link={item.link} title={item.title} />
-        ))}
+      <SectionTitle title="Plans" subtitle="The plans that matter for this order. Click any plan to open it full size." />
+      <div className={styles.planGrid}>
+        <PlanCard
+          alt="Uploaded floorplan"
+          description="Floorplan provided for this order."
+          emptyLabel={isManual ? undefined : "No upload available"}
+          badge={isManual ? "Drawn manually" : undefined}
+          link={isManual ? null : floorplans.original}
+          title="Uploaded plan"
+        />
+        <PlanCard
+          action={
+            canEditMatrix ? (
+              <Button onClick={onEditMatrix} type="button" variant="secondary">
+                Correct matrix
+              </Button>
+            ) : (
+              <span className={styles.recordMeta}>Editing locked after scheduling.</span>
+            )
+          }
+          alt="Generated matrix"
+          description="Detected structure used to build the proposal."
+          link={floorplans.matrix_preview}
+          title="Generated matrix"
+        />
+        <PlanCard
+          alt="Risk plan"
+          description="Risk overlay for the approved plan."
+          link={floorplans.risk_overlay}
+          title="Risk plan"
+        />
+        <PlanCard
+          alt="Device plan"
+          description="Approved plan with device placement."
+          link={floorplans.final_with_devices}
+          title="Plan with devices"
+        />
       </div>
     </Card>
   );
 }
 
-function FloorplanLinkCard({
+function PlanCard({
+  action,
+  alt,
+  badge,
   description,
+  emptyLabel = "Not available yet",
   link,
   title,
 }: {
+  action?: ReactNode;
+  alt: string;
+  badge?: string;
   description: string;
+  emptyLabel?: string;
   link: AdminFloorplanLink | null;
   title: string;
 }) {
+  if (badge) {
+    return (
+      <div className={styles.planCard}>
+        <strong>{title}</strong>
+        <div className={[styles.planThumb, styles.planBadge].join(" ")}>{badge}</div>
+        <span className={styles.recordMeta}>{description}</span>
+        {action}
+      </div>
+    );
+  }
+
   if (!link) {
     return (
-      <div className={[styles.assetCard, styles.assetCardMissing].join(" ")}>
+      <div className={[styles.planCard, styles.planCardMissing].join(" ")}>
         <strong>{title}</strong>
-        <span>{description}</span>
-        <span className={styles.recordMeta}>Not available yet</span>
+        <div className={[styles.planThumb, styles.planThumbEmpty].join(" ")}>{emptyLabel}</div>
+        <span className={styles.recordMeta}>{description}</span>
+        {action}
       </div>
     );
   }
 
   return (
-    <a className={styles.assetCard} href={assetUrl(link.url)} rel="noreferrer" target="_blank">
-      <strong>{title}</strong>
-      <span>{description}</span>
-      <span className={styles.recordMeta}>{link.mime_type ?? link.kind}</span>
-    </a>
+    <div className={styles.planCard}>
+      <a className={styles.planCardLink} href={assetUrl(link.url)} rel="noreferrer" target="_blank">
+        <strong>{title}</strong>
+        <img alt={alt} className={styles.planThumb} loading="lazy" src={assetUrl(link.url)} />
+        <span className={styles.recordMeta}>{description}</span>
+      </a>
+      {action}
+    </div>
   );
 }
 
@@ -1111,19 +1450,22 @@ function CustomerPropertyCard({ order }: { order: AdminOrderDetail }) {
 function ArtifactList({ artifacts }: { artifacts: AdminArtifact[] }) {
   return (
     <Card>
-      <SectionTitle title="Artifacts" subtitle="Generated files and storage references for audit/debug work." />
-      <div className={styles.recordList}>
-        {artifacts.map((artifact) => (
-          <article className={styles.recordItem} key={artifact.artifact_id}>
-            <strong>{artifact.kind}</strong>
-            <a className={styles.textAction} href={assetUrl(artifact.url)} rel="noreferrer" target="_blank">
-              Open artifact
-            </a>
-            <code className={styles.code}>{artifact.storage_uri}</code>
-          </article>
-        ))}
-        {!artifacts.length ? <EmptyState label="No artifacts yet." /> : null}
-      </div>
+      <details className={styles.artifactDebug}>
+        <summary className={styles.artifactSummary}>Technical artifacts (debug)</summary>
+        <SectionTitle title="Artifacts" subtitle="Generated files and storage references for audit/debug work." />
+        <div className={styles.recordList}>
+          {artifacts.map((artifact) => (
+            <article className={styles.recordItem} key={artifact.artifact_id}>
+              <strong>{artifact.kind}</strong>
+              <a className={styles.textAction} href={assetUrl(artifact.url)} rel="noreferrer" target="_blank">
+                Open artifact
+              </a>
+              <code className={styles.code}>{artifact.storage_uri}</code>
+            </article>
+          ))}
+          {!artifacts.length ? <EmptyState label="No artifacts yet." /> : null}
+        </div>
+      </details>
     </Card>
   );
 }

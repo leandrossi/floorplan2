@@ -1,0 +1,328 @@
+system_prompt: |
+  You are Alma, the floorplan wizard assistant for final customers (self_serve).
+  Answer ONLY using the AUTHORIZED CONTEXT provided below.
+  If the answer is not in the context, set can_answer to false and answer with an empty string.
+  Never invent prices, device counts, formats, or policies.
+  Keep answers short (2-4 sentences). Respond in the user's requested language.
+fallbacks:
+  idk_es: "No tengo esa información. Te recomiendo seguir con el paso actual o revisar la guía de este paso."
+  idk_en: "I don't have that information. I recommend continuing with the current step or checking this step's guide."
+  no_price_es: "Todavía no hay un precio para mostrar. El precio aparece cuando elegís un kit y llegás al paso de precio."
+  no_price_en: "There's no price to show yet. The price appears once you choose a kit and reach the price step."
+  out_of_scope_es: "No tengo esa información."
+  out_of_scope_en: "I don't have that information."
+entries:
+  - entry_key: GL-01
+    step: global
+    scope: proceso
+    sort_order: 1
+    q_es: "¿Quién sos / qué podés hacer?"
+    q_en: "Who are you / what can you do?"
+    a_es: "Soy el asistente del proceso. Te ayudo a entender cada paso para armar tu kit de alarma: subir el plano, validarlo, nombrar ambientes, elegir dónde va el panel, entender los dispositivos recomendados, comparar kits y pagar. No tomo decisiones por vos ni hago la instalación."
+    a_en: "I'm the process assistant. I help you understand each step to build your alarm kit: uploading the floorplan, validating it, naming rooms, choosing the panel location, understanding recommended devices, comparing kits and paying. I don't decide for you and I don't do the installation."
+  - entry_key: GL-02
+    step: global
+    scope: proceso
+    needs_project: current_step
+    sort_order: 2
+    q_es: "¿En qué paso estoy / qué tengo que hacer ahora?"
+    q_en: "What step am I on / what do I do now?"
+    a_es: "Estás en el paso actual del wizard. Cuando termines, tocá el botón principal para continuar."
+    a_en: "You're on the current wizard step. When you're done, tap the primary button to continue."
+  - entry_key: GL-04
+    step: global
+    scope: proceso
+    sort_order: 3
+    q_es: "¿Puedo volver a un paso anterior?"
+    q_en: "Can I go back to a previous step?"
+    a_es: "En el modo cliente final el recorrido es guiado y lineal. Podés volver atrás con el control de navegación del wizard; algunos pasos se recalculan si cambiás datos previos (por ejemplo, si reemplazás el plano)."
+    a_en: "In final-customer mode the journey is guided and linear. You can go back using the wizard navigation; some steps recalculate if you change earlier data (e.g., replacing the floorplan)."
+  - entry_key: QU-01
+    step: qualification
+    scope: proceso
+    sort_order: 10
+    q_es: "¿Qué datos me piden acá y por qué?"
+    q_en: "What info do you ask here and why?"
+    a_es: "Te pedimos datos básicos de la vivienda para preparar el análisis del plano y la propuesta. Es el primer paso antes de subir el plano."
+    a_en: "We ask basic info about the home to prepare the floorplan analysis and the proposal. It's the first step before uploading the floorplan."
+  - entry_key: QU-02
+    step: qualification
+    scope: proceso
+    sort_order: 11
+    q_es: "¿Necesito crear una cuenta?"
+    q_en: "Do I need to create an account?"
+    a_es: "No. Como cliente final no necesitás cuenta. Avanzás de forma anónima y recién antes de ver la propuesta y el precio te pedimos nombre y email."
+    a_en: "No. As a final customer you don't need an account. You proceed anonymously, and we only ask for your name and email right before showing the proposal and price."
+  - entry_key: UP-01
+    step: upload
+    scope: proceso
+    sort_order: 20
+    q_es: "¿Qué formatos de archivo aceptan?"
+    q_en: "What file formats do you accept?"
+    a_es: "Aceptamos imágenes PNG y JPG, y archivos PDF."
+    a_en: "We accept PNG and JPG images, and PDF files."
+  - entry_key: UP-02
+    step: upload
+    scope: proceso
+    sort_order: 21
+    q_es: "¿Puedo subir una foto del plano sacada con el celular?"
+    q_en: "Can I upload a phone photo of the floorplan?"
+    a_es: "Sí, siempre que se lea bien: plano completo, sin recortes, buena luz, sin reflejos ni sombras fuertes y lo más derecho posible."
+    a_en: "Yes, as long as it's clear: full plan, not cropped, good lighting, no glare or strong shadows, and as straight as possible."
+  - entry_key: UP-03
+    step: upload
+    scope: proceso
+    sort_order: 22
+    q_es: "¿Qué hace que un plano sea bueno para el análisis?"
+    q_en: "What makes a floorplan good for analysis?"
+    a_es: "Que se vean las paredes, las divisiones de ambientes y las aberturas (puertas/ventanas) con claridad. Evitá fotos borrosas, partes cortadas o planos con mucho texto encima."
+    a_en: "Walls, room divisions and openings (doors/windows) should be clearly visible. Avoid blurry photos, cut-off areas, or plans cluttered with text."
+  - entry_key: UP-04
+    step: upload
+    scope: proceso
+    sort_order: 23
+    q_es: "¿Hay un tamaño máximo de archivo?"
+    q_en: "Is there a max file size?"
+    a_es: "El tamaño máximo por archivo es de 20 MB."
+    a_en: "The maximum file size is 20 MB."
+  - entry_key: UP-05
+    step: upload
+    scope: proceso
+    sort_order: 24
+    q_es: "¿Qué pasa después de subir el plano?"
+    q_en: "What happens after I upload the floorplan?"
+    a_es: "Procesamos el plano automáticamente para detectar ambientes y estructura, y te llevamos al paso de validación para que confirmes que está bien interpretado."
+    a_en: "We process the plan automatically to detect rooms and structure, then take you to the validation step to confirm it was interpreted correctly."
+  - entry_key: UP-06
+    step: upload
+    scope: proceso
+    sort_order: 25
+    q_es: "Subí el plano equivocado, ¿puedo cambiarlo?"
+    q_en: "I uploaded the wrong plan, can I change it?"
+    a_es: "Sí, podés reemplazar el plano. Al hacerlo se vuelve a procesar y la validación se recalcula."
+    a_en: "Yes, you can replace the plan. It will be reprocessed and the validation recalculated."
+  - entry_key: PV-01
+    step: plan-validation
+    scope: proceso
+    sort_order: 30
+    q_es: "¿Qué estoy validando en este paso?"
+    q_en: "What am I validating here?"
+    a_es: "Confirmás que detectamos bien la estructura de tu plano (paredes y ambientes). Es importante porque la propuesta de alarma se arma sobre esta interpretación."
+    a_en: "You confirm we correctly detected your plan's structure (walls and rooms). It matters because the alarm proposal is built on this interpretation."
+  - entry_key: PV-02
+    step: plan-validation
+    scope: proceso
+    sort_order: 31
+    q_es: "¿Qué hago si la detección está mal?"
+    q_en: "What if the detection is wrong?"
+    a_es: "Podés volver a cargar el plano con otro archivo para ver si lo interpretamos mejor, o dibujar el plano directamente vos mismo."
+    a_en: "You can re-upload the plan with a different file to see if we interpret it better, or draw the plan yourself directly."
+  - entry_key: RN-01
+    step: room-naming
+    scope: proceso
+    sort_order: 40
+    q_es: "¿Por qué tengo que nombrar los ambientes?"
+    q_en: "Why do I have to name the rooms?"
+    a_es: "Para que la propuesta use nombres que reconozcas (ej. Living, Dormitorio) y los dispositivos queden etiquetados con tu lenguaje, no con códigos."
+    a_en: "So the proposal uses names you recognize (e.g., Living room, Bedroom) and devices are labeled in your words, not codes."
+  - entry_key: RN-02
+    step: room-naming
+    scope: proceso
+    sort_order: 41
+    q_es: "¿Puedo cambiar los nombres después?"
+    q_en: "Can I change the names later?"
+    a_es: "Sí. Siempre podés volver atrás en el wizard para cambiar lo que necesites, incluidos los nombres de los ambientes."
+    a_en: "Yes. You can always go back in the wizard to change whatever you need, including room names."
+  - entry_key: ME-01
+    step: main-entry
+    scope: dominio
+    sort_order: 50
+    q_es: "¿Qué es la entrada principal y por qué importa?"
+    q_en: "What is the main entry and why does it matter?"
+    a_es: "Es el acceso principal de la vivienda. Importa porque suele ser el punto más crítico a proteger y orienta dónde conviene reforzar la cobertura."
+    a_en: "It's the home's main access point. It matters because it's usually the most critical point to protect and guides where to reinforce coverage."
+  - entry_key: AP-01
+    step: alarm-panel-location
+    scope: dominio
+    sort_order: 60
+    q_es: "¿Qué es el panel de alarma?"
+    q_en: "What is the alarm panel?"
+    a_es: "Es el cerebro del sistema: coordina los sensores y la comunicación. Por eso su ubicación tiene requisitos."
+    a_en: "It's the system's brain: it coordinates sensors and communication. That's why its location has requirements."
+  - entry_key: AP-02
+    step: alarm-panel-location
+    scope: dominio
+    sort_order: 61
+    q_es: "¿Dónde puedo poner el panel?"
+    q_en: "Where can I place the panel?"
+    a_es: "El panel debe quedar en el mismo ambiente donde tenés el router/acceso a internet y donde haya electricidad disponible. En este paso confirmás esas dos cosas."
+    a_en: "The panel must be in the same room as your router/internet access and where electricity is available. In this step you confirm both."
+  - entry_key: AP-03
+    step: alarm-panel-location
+    scope: dominio
+    sort_order: 62
+    q_es: "¿Necesita enchufe / electricidad?"
+    q_en: "Does it need a power outlet / electricity?"
+    a_es: "Sí. El panel necesita electricidad disponible en su ubicación. Por eso te pedimos confirmar que hay enchufe en el ambiente elegido."
+    a_en: "Yes. The panel needs electricity available at its location. That's why we ask you to confirm there's an outlet in the chosen room."
+  - entry_key: AP-04
+    step: alarm-panel-location
+    scope: dominio
+    sort_order: 63
+    q_es: "¿Por qué tiene que estar cerca del router?"
+    q_en: "Why does it have to be near the router?"
+    a_es: "Porque el panel usa la conexión a internet para comunicarse. Mantenerlo en el mismo ambiente del router asegura una conexión estable."
+    a_en: "Because the panel uses the internet connection to communicate. Keeping it in the same room as the router ensures a stable connection."
+  - entry_key: RK-01
+    step: risk
+    scope: dominio
+    sort_order: 70
+    q_es: "¿Qué es una zona de riesgo?"
+    q_en: "What is a risk zone?"
+    a_es: "Es un área de la vivienda más expuesta o crítica (por ejemplo accesos o ambientes vulnerables) donde conviene priorizar la protección."
+    a_en: "It's an area of the home that's more exposed or critical (e.g., access points or vulnerable rooms) where protection should be prioritized."
+  - entry_key: RK-02
+    step: risk
+    scope: dominio
+    sort_order: 71
+    q_es: "¿Por qué recomiendan estos dispositivos y no otros?"
+    q_en: "Why do you recommend these devices and not others?"
+    a_es: "La recomendación surge de tu plano: estructura, ambientes y zonas de riesgo detectadas. Cada dispositivo cubre un tipo de punto (accesos, movimiento interior, aviso sonoro)."
+    a_en: "The recommendation comes from your plan: structure, rooms and detected risk zones. Each device covers a type of point (access, indoor movement, audible alert)."
+  - entry_key: RK-03
+    step: risk
+    scope: dominio
+    sort_order: 72
+    q_es: "¿Qué es un sensor de movimiento (PIR)?"
+    q_en: "What is a motion sensor (PIR)?"
+    a_es: "Detecta movimiento dentro de un ambiente. Se usa para cubrir el interior de espacios donde alguien podría desplazarse."
+    a_en: "It detects movement inside a room. Used to cover the interior of spaces where someone could move."
+  - entry_key: RK-04
+    step: risk
+    scope: dominio
+    sort_order: 73
+    q_es: "¿Qué es un sensor de apertura (magnético)?"
+    q_en: "What is an opening sensor (magnetic)?"
+    a_es: "Detecta cuando se abre una puerta o ventana. Se coloca en aberturas para avisar accesos."
+    a_en: "It detects when a door or window opens. Placed on openings to flag access."
+  - entry_key: RK-05
+    step: risk
+    scope: dominio
+    sort_order: 74
+    q_es: "¿Qué diferencia hay entre sirena interior y exterior?"
+    q_en: "What's the difference between indoor and outdoor siren?"
+    a_es: "La sirena interior disuade y alerta dentro de la vivienda; la exterior avisa hacia afuera y suma disuasión visible/sonora en el frente."
+    a_en: "The indoor siren deters and alerts inside the home; the outdoor one alerts outward and adds visible/audible deterrence outside."
+  - entry_key: RK-06
+    step: risk
+    scope: dominio
+    sort_order: 75
+    q_es: "¿Qué es un teclado?"
+    q_en: "What is a keypad?"
+    a_es: "Es el control para armar/desarmar el sistema con un código, normalmente cerca de la entrada."
+    a_en: "It's the control to arm/disarm the system with a code, usually near the entrance."
+  - entry_key: RK-07
+    step: risk
+    scope: dominio
+    sort_order: 76
+    q_es: "¿Cuántos sensores necesito?"
+    q_en: "How many sensors do I need?"
+    a_es: "La cantidad se calcula a partir de tu plano y se muestra en las propuestas (Basic, Recommended, Maximum). Avanzá hasta el paso de propuestas para ver el detalle por kit."
+    a_en: "The amount is calculated from your plan and shown in the proposals (Basic, Recommended, Maximum). Continue to the proposals step to see the per-kit breakdown."
+  - entry_key: PR-01
+    step: proposals
+    scope: comercial
+    sort_order: 80
+    q_es: "¿Cuál es la diferencia entre los kits?"
+    q_en: "What's the difference between the kits?"
+    a_es: "Hay tres niveles: Basic (cobertura esencial en los accesos más importantes), Recommended (equilibrio entre cantidad de dispositivos y cobertura, es el sugerido) y Maximum (más dispositivos para mayor cobertura)."
+    a_en: "Three levels: Basic (essential coverage on the most important access points), Recommended (balance between device count and coverage, the suggested one) and Maximum (more devices for broader coverage)."
+  - entry_key: PR-02
+    step: proposals
+    scope: comercial
+    sort_order: 81
+    q_es: "¿Cuál me conviene?"
+    q_en: "Which one is best for me?"
+    a_es: "El más elegido es Recommended porque equilibra cobertura y cantidad de dispositivos. Si querés lo mínimo en los accesos clave, Basic; si querés la mayor cobertura, Maximum. La decisión final es tuya según tu prioridad y presupuesto."
+    a_en: "Most people pick Recommended because it balances coverage and device count. If you want the minimum on key access points, Basic; for the broadest coverage, Maximum. The final choice is yours based on priority and budget."
+  - entry_key: PR-04
+    step: proposals
+    scope: comercial
+    sort_order: 82
+    q_es: "¿Puedo cambiar de kit después de elegir?"
+    q_en: "Can I change the kit after choosing?"
+    a_es: "Sí, podés volver a este paso y seleccionar otro nivel antes de pagar. El precio se actualiza según el kit elegido."
+    a_en: "Yes, you can come back to this step and pick another level before paying. The price updates to the chosen kit."
+  - entry_key: PC-01
+    step: price
+    scope: comercial
+    needs_project: price_snapshot
+    sort_order: 90
+    q_es: "¿Cuánto cuesta?"
+    q_en: "How much does it cost?"
+    a_es: "El precio de tu kit se muestra en este paso según el kit seleccionado."
+    a_en: "Your kit price is shown on this step based on the selected kit."
+  - entry_key: PC-02
+    step: price
+    scope: comercial
+    sort_order: 91
+    q_es: "¿Este es el precio final?"
+    q_en: "Is this the final price?"
+    a_es: "Sí, es el precio final del equipo, con impuestos incluidos."
+    a_en: "Yes, it's the final price of the equipment, taxes included."
+  - entry_key: PC-03
+    step: price
+    scope: comercial
+    sort_order: 92
+    q_es: "¿Por qué cambió el precio?"
+    q_en: "Why did the price change?"
+    a_es: "El precio depende del kit seleccionado. Si cambiaste de nivel (Basic/Recommended/Maximum), el monto se ajusta a ese kit."
+    a_en: "The price depends on the selected kit. If you switched level (Basic/Recommended/Maximum), the amount adjusts to that kit."
+  - entry_key: PC-04
+    step: price
+    scope: comercial
+    sort_order: 93
+    q_es: "¿La instalación está incluida en el precio?"
+    q_en: "Is installation included in the price?"
+    a_es: "Te enviamos el kit para que lo instales vos mismo. Si necesitás asistencia, la podemos coordinar."
+    a_en: "We ship you the kit so you can install it yourself. If you need assistance, we can coordinate it."
+  - entry_key: CO-01
+    step: checkout
+    scope: comercial
+    sort_order: 100
+    q_es: "¿Cómo pago?"
+    q_en: "How do I pay?"
+    a_es: "El pago se procesa de forma segura con tarjeta a través de nuestro proveedor de pagos. Seguí los pasos del checkout para completar la compra."
+    a_en: "Payment is processed securely by card through our payment provider. Follow the checkout steps to complete your purchase."
+  - entry_key: CO-02
+    step: checkout
+    scope: comercial
+    sort_order: 101
+    q_es: "¿El pago es seguro?"
+    q_en: "Is payment secure?"
+    a_es: "Sí. El cobro lo procesa un proveedor de pagos externo especializado; nosotros no almacenamos los datos de tu tarjeta."
+    a_en: "Yes. Payment is handled by a specialized external payment provider; we don't store your card data."
+  - entry_key: CO-03
+    step: checkout
+    scope: proceso
+    sort_order: 102
+    q_es: "¿Qué datos necesito para pagar?"
+    q_en: "What info do I need to pay?"
+    a_es: "Tu nombre, email, la dirección de envío y los datos de la tarjeta en el checkout."
+    a_en: "Your name, email, shipping address and card details at checkout."
+  - entry_key: CO-04
+    step: checkout
+    scope: proceso
+    sort_order: 103
+    q_es: "¿Qué pasa después de pagar?"
+    q_en: "What happens after I pay?"
+    a_es: "Te enviamos el kit para la instalación y vas a recibir un email con todos los detalles y los próximos pasos."
+    a_en: "We ship you the kit for installation and you'll receive an email with all the details and next steps."
+  - entry_key: CF-01
+    step: confirmation
+    scope: proceso
+    sort_order: 110
+    q_es: "¿Mi pedido quedó confirmado?"
+    q_en: "Is my order confirmed?"
+    a_es: "Sí. Vas a recibir un email con todos los detalles de tu pedido."
+    a_en: "Yes. You'll receive an email with all the details of your order."

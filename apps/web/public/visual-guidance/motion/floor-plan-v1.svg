@@ -1,0 +1,357 @@
+<svg xmlns="http://www.w3.org/2000/svg" role="img" aria-labelledby="title desc" viewBox="0 0 960 540">
+  <title id="title">Floor Plan motion prototype v1</title>
+  <desc id="desc">
+    A floorplan upload guidance animation comparing a clear complete plan with a risky cropped or low-contrast plan.
+  </desc>
+  <style>
+    :root {
+      color-scheme: light;
+      --black: #111;
+      --ink: #202020;
+      --muted: #666;
+      --paper: #fbfaf7;
+      --white: #fff;
+      --hair: rgba(17, 17, 17, 0.11);
+      --rule: rgba(17, 17, 17, 0.26);
+      --blue: #2f78a5;
+      --amber: #a86a16;
+      --cycle: 9200ms;
+    }
+
+    svg {
+      background: var(--paper);
+      font-family: ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+    }
+
+    .stage {
+      fill: var(--white);
+      stroke: var(--rule);
+      stroke-width: 1.5;
+    }
+
+    .draft-grid {
+      stroke: var(--hair);
+      stroke-width: 1;
+    }
+
+    .panel,
+    .quality-card {
+      fill: rgba(255, 255, 255, 0.96);
+      stroke: var(--rule);
+      stroke-width: 1.5;
+    }
+
+    .quality-card-trace {
+      fill: none;
+      stroke: var(--black);
+      stroke-dasharray: 560;
+      stroke-dashoffset: 560;
+      stroke-width: 1.6;
+      animation: cardTrace var(--cycle) ease-in-out infinite;
+    }
+
+    .title {
+      fill: var(--black);
+      font-size: 32px;
+      font-weight: 800;
+      letter-spacing: 0;
+    }
+
+    .subtitle {
+      fill: var(--muted);
+      font-size: 14px;
+      font-weight: 620;
+      letter-spacing: 0;
+    }
+
+    .meta {
+      fill: var(--muted);
+      font-size: 11px;
+      font-weight: 740;
+      letter-spacing: 0;
+    }
+
+    .plan-title {
+      fill: var(--black);
+      font-size: 16px;
+      font-weight: 790;
+      letter-spacing: 0;
+    }
+
+    .plan-caption {
+      fill: var(--muted);
+      font-size: 11px;
+      font-weight: 660;
+      letter-spacing: 0;
+    }
+
+    .plan-image,
+    .risky-image {
+      opacity: 0;
+      animation: planIn var(--cycle) ease-in-out infinite;
+    }
+
+    .risky-image {
+      filter: url(#riskySoft);
+      opacity: 0;
+    }
+
+    .plan-scan {
+      fill: rgba(17, 17, 17, 0.055);
+      opacity: 0;
+      animation: scanPlan var(--cycle) ease-in-out infinite;
+    }
+
+    .good-mark,
+    .warning-mark {
+      opacity: 0;
+      animation: markIn var(--cycle) ease-in-out infinite;
+    }
+
+    .good-mark circle {
+      fill: var(--white);
+      stroke: var(--black);
+      stroke-width: 1.6;
+    }
+
+    .good-mark path {
+      fill: none;
+      stroke: var(--black);
+      stroke-linecap: square;
+      stroke-linejoin: miter;
+      stroke-width: 2.5;
+    }
+
+    .warning-mark rect {
+      fill: var(--white);
+      stroke: var(--black);
+      stroke-width: 1.6;
+    }
+
+    .warning-mark path {
+      fill: none;
+      stroke: var(--amber);
+      stroke-linecap: square;
+      stroke-linejoin: miter;
+      stroke-width: 2.5;
+    }
+
+    .card {
+      opacity: 0;
+      animation: cardIn var(--cycle) ease-in-out infinite;
+    }
+
+    .c1 { animation-delay: 1000ms; }
+    .c2 { animation-delay: 1800ms; }
+    .c3 { animation-delay: 2600ms; }
+
+    .card-text {
+      fill: var(--black);
+      font-size: 14px;
+      font-weight: 760;
+      letter-spacing: 0;
+    }
+
+    .card-note {
+      fill: var(--muted);
+      font-size: 10.5px;
+      font-weight: 640;
+      letter-spacing: 0;
+    }
+
+    .review-copy {
+      fill: var(--muted);
+      font-size: 12px;
+      font-weight: 650;
+      letter-spacing: 0;
+    }
+
+    .check-icon,
+    .warn-icon {
+      fill: none;
+      stroke-linecap: square;
+      stroke-linejoin: miter;
+      stroke-width: 2.5;
+    }
+
+    .check-icon {
+      stroke: var(--black);
+    }
+
+    .warn-icon {
+      stroke: var(--amber);
+    }
+
+    .ready {
+      opacity: 0;
+      animation: readyIn var(--cycle) ease-in-out infinite;
+    }
+
+    .ready rect {
+      fill: var(--black);
+    }
+
+    .ready text {
+      fill: var(--white);
+      font-size: 12px;
+      font-weight: 760;
+    }
+
+    .ready path {
+      fill: none;
+      stroke: var(--white);
+      stroke-linecap: square;
+      stroke-linejoin: miter;
+      stroke-width: 3;
+    }
+
+    @keyframes planIn {
+      0%, 9% { opacity: 0; }
+      22%, 96% { opacity: 1; }
+      100% { opacity: 1; }
+    }
+
+    @keyframes scanPlan {
+      0%, 34% {
+        opacity: 0;
+        transform: translateX(-80px);
+      }
+      42% { opacity: 1; }
+      61% {
+        opacity: 1;
+        transform: translateX(210px);
+      }
+      70%, 100% {
+        opacity: 0;
+        transform: translateX(210px);
+      }
+    }
+
+    @keyframes markIn {
+      0%, 46% { opacity: 0; }
+      58%, 90% { opacity: 1; }
+      100% { opacity: 0; }
+    }
+
+    @keyframes cardIn {
+      0%, 20% { opacity: 0; }
+      32%, 86% { opacity: 1; }
+      98%, 100% { opacity: 0; }
+    }
+
+    @keyframes cardTrace {
+      0%, 30% { stroke-dashoffset: 560; }
+      54%, 88% { stroke-dashoffset: 0; }
+      100% { stroke-dashoffset: 0; }
+    }
+
+    @keyframes readyIn {
+      0%, 72% { opacity: 0; }
+      82%, 92% { opacity: 1; }
+      99%, 100% { opacity: 0; }
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+      .plan-image,
+      .risky-image,
+      .plan-scan,
+      .good-mark,
+      .warning-mark,
+      .card,
+      .quality-card-trace,
+      .ready {
+        animation: none !important;
+        opacity: 1;
+        stroke-dashoffset: 0;
+        transform: none;
+      }
+
+      .plan-scan {
+        opacity: 0;
+      }
+    }
+  </style>
+
+  <defs>
+    <filter id="riskySoft" x="-20%" y="-20%" width="140%" height="140%">
+      <feColorMatrix type="matrix" values="0.72 0 0 0 0.08  0 0.72 0 0 0.08  0 0 0.72 0 0.08  0 0 0 0.72 0" />
+      <feGaussianBlur stdDeviation="1.1" />
+    </filter>
+    <clipPath id="clearPlanClip">
+      <rect x="84" y="156" width="240" height="154" rx="0" />
+    </clipPath>
+    <clipPath id="riskyPlanClip">
+      <rect x="358" y="156" width="240" height="154" rx="0" />
+    </clipPath>
+  </defs>
+
+  <rect class="stage" x="24" y="24" width="912" height="492" rx="4" />
+
+  <g class="draft-grid" aria-hidden="true">
+    <path d="M64 64h856M64 104h856M64 144h856M64 184h856M64 224h856M64 264h856M64 304h856M64 344h856M64 384h856M64 424h856M64 464h856" />
+    <path d="M80 52v456M120 52v456M160 52v456M200 52v456M240 52v456M280 52v456M320 52v456M360 52v456M400 52v456M440 52v456M480 52v456M520 52v456M560 52v456M600 52v456M640 52v456M680 52v456M720 52v456M760 52v456M800 52v456M840 52v456M880 52v456" />
+  </g>
+
+  <g aria-hidden="true">
+    <rect class="panel" x="62" y="86" width="548" height="368" rx="0" />
+    <text class="meta" x="86" y="114">FLOOR PLAN / AI REVIEW</text>
+    <text class="plan-title" x="86" y="140">Original Floor Plan</text>
+    <text class="plan-title" x="358" y="140">AI floorplan</text>
+
+    <rect class="panel" x="84" y="156" width="240" height="154" rx="0" />
+    <rect class="panel" x="358" y="156" width="240" height="154" rx="0" />
+
+    <g clip-path="url(#clearPlanClip)">
+      <image class="plan-image" href="home-basic-simple-plan-generated.png" x="84" y="156" width="240" height="154" preserveAspectRatio="xMidYMid slice" />
+      <rect class="plan-scan" x="90" y="156" width="42" height="154" />
+    </g>
+
+    <g clip-path="url(#riskyPlanClip)">
+      <image class="risky-image" href="floor-plan-ai-generated.png" x="358" y="156" width="240" height="154" preserveAspectRatio="xMidYMid meet" />
+    </g>
+
+    <g class="good-mark" transform="translate(282 272)">
+      <circle cx="0" cy="0" r="20" />
+      <path d="M-8 0l7 7 15-19" />
+    </g>
+
+    <text class="review-copy" x="86" y="340">
+      <tspan x="86" dy="0">Let's review together that the AI-generated plan is equivalent to the uploaded one.</tspan>
+      <tspan x="86" dy="18">The detection isn't always 100% perfect; it may need to correct errors</tspan>
+      <tspan x="86" dy="18">or make minor adjustments.</tspan>
+    </text>
+    <text class="meta" x="86" y="430">Compare both plans before continuing.</text>
+  </g>
+
+  <g aria-hidden="true">
+    <text class="title" x="626" y="92">Review the plan</text>
+    <text class="subtitle" x="626" y="116">Make sure the AI floorplan matches the original.</text>
+
+    <g class="card c1" transform="translate(626 150)">
+      <rect class="quality-card" x="0" y="0" width="286" height="64" rx="0" />
+      <rect class="quality-card-trace" x="0" y="0" width="286" height="64" rx="0" />
+      <image href="icons/floor-plan-complete-floorplan.png" x="18" y="7" width="50" height="50" preserveAspectRatio="xMidYMid meet" />
+      <text class="card-text" x="82" y="31">Complete floorplan</text>
+    </g>
+
+    <g class="card c2" transform="translate(626 242)">
+      <rect class="quality-card" x="0" y="0" width="286" height="64" rx="0" />
+      <rect class="quality-card-trace" x="0" y="0" width="286" height="64" rx="0" />
+      <image href="icons/floor-plan-visible-openings.png" x="20" y="7" width="48" height="50" preserveAspectRatio="xMidYMid meet" />
+      <text class="card-text" x="82" y="31">Visible doors and windows</text>
+    </g>
+
+    <g class="card c3" transform="translate(626 334)">
+      <rect class="quality-card" x="0" y="0" width="286" height="64" rx="0" />
+      <rect class="quality-card-trace" x="0" y="0" width="286" height="64" rx="0" />
+      <image href="icons/floor-plan-complete-check.png" x="18" y="7" width="50" height="50" preserveAspectRatio="xMidYMid meet" />
+      <text class="card-text" x="82" y="31">Complete Check</text>
+    </g>
+
+    <g class="ready" transform="translate(682 456)">
+      <rect x="0" y="0" width="182" height="36" rx="0" />
+      <path d="M19 18l9 9 20-23" />
+      <text x="62" y="23">Ready to continue</text>
+    </g>
+  </g>
+</svg>

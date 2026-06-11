@@ -5,6 +5,8 @@ from alembic.script import ScriptDirectory
 
 from app.db.base import Base
 from app.db.models import (  # noqa: F401
+    AssistantFaqEntry,
+    AssistantPrompt,
     CheckoutSession,
     Customer,
     Email,
@@ -41,6 +43,8 @@ def test_alembic_metadata_and_revision_chain() -> None:
         "checkout_sessions",
         "orders",
         "emails",
+        "assistant_prompts",
+        "assistant_faq_entries",
     }
 
     api_root = Path(__file__).resolve().parents[1]
@@ -48,4 +52,4 @@ def test_alembic_metadata_and_revision_chain() -> None:
     config.set_main_option("script_location", str(api_root / "alembic"))
     script = ScriptDirectory.from_config(config)
     head = script.get_current_head()
-    assert head == "20260522_0005"
+    assert head == "20260611_0008"

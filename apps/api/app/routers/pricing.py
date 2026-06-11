@@ -3,7 +3,8 @@ from uuid import UUID
 from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy.orm import Session
 
-from app.deps import get_db_session, get_pricing_service
+from app.db.models.projects import Project
+from app.deps import get_db_session, get_pricing_service, require_project_context_access
 from app.schemas.pricing import KitPriceSnapshotCreateRequest, KitPriceSnapshotResponse
 from app.services.pricing_service import PriceSnapshotNotFoundError, PricingError, PricingService
 from app.services.project_service import ProjectNotFoundError
@@ -15,6 +16,7 @@ router = APIRouter(tags=["pricing"])
 def create_kit_price_snapshot(
     project_id: UUID,
     body: KitPriceSnapshotCreateRequest,
+    _project: Project = Depends(require_project_context_access),
     db: Session = Depends(get_db_session),
     pricing: PricingService = Depends(get_pricing_service),
 ) -> KitPriceSnapshotResponse:

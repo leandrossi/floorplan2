@@ -1,5 +1,6 @@
 import { readFile } from "node:fs/promises";
-import { join } from "node:path";
+import { existsSync } from "node:fs";
+import { join, resolve } from "node:path";
 
 const DEVICE_ASSETS: Record<string, string> = {
   "panel.png": "panel.png",
@@ -10,8 +11,6 @@ const DEVICE_ASSETS: Record<string, string> = {
   "siren-outdoor.png": "siren-outdoor.png",
 };
 
-const ASSET_ROOT = join(process.cwd(), "..", "..", "assets", "icons");
-
 export async function GET(_request: Request, { params }: { params: Promise<{ name: string }> }) {
   const { name } = await params;
   const fileName = DEVICE_ASSETS[name];
@@ -19,11 +18,26 @@ export async function GET(_request: Request, { params }: { params: Promise<{ nam
     return new Response("Device asset not found.", { status: 404 });
   }
 
-  const data = await readFile(join(ASSET_ROOT, fileName));
-  return new Response(data, {
-    headers: {
-      "Cache-Control": "public, max-age=31536000, immutable",
-      "Content-Type": "image/png",
-    },
-  });
+  try {
+    const data = await readFile(join(resolveAssetRoot(), fileName));
+    return new Response(data, {
+      headers: {
+        "Cache-Control": "public, max-age=31536000, immutable",
+        "Content-Type": "image/png",
+      },
+    });
+  } catch {
+    return new Response("Device asset not found.", { status: 404 });
+  }
+}
+
+function resolveAssetRoot(): string {
+  const cwd = process.cwd();
+  const candidates = [
+    resolve(cwd, "assets", "icons"),
+    resolve(cwd, "..", "..", "assets", "icons"),
+    resolve(cwd, "..", "assets", "icons"),
+  ];
+
+  return candidates.find((candidate) => existsSync(join(candidate, "pir.png"))) ?? candidates[0];
 }

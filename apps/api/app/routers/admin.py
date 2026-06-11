@@ -3,7 +3,14 @@ from uuid import UUID
 from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy.orm import Session
 
-from app.deps import AdminActor, get_admin_service, get_db_session, require_admin
+from app.deps import (
+    AuthenticatedActor,
+    get_admin_matrix_correction_service,
+    get_admin_service,
+    get_artifact_service,
+    get_db_session,
+    require_roles,
+)
 from app.schemas.admin import (
     AdminAssistedProjectCreateRequest,
     AdminCatalogPriceCreateRequest,
@@ -18,17 +25,28 @@ from app.schemas.admin import (
     AdminFulfillmentUpdateResponse,
     AdminOrderDetailResponse,
     AdminOrderListResponse,
+    AdminOrderMatrixCorrectRequest,
+    AdminOrderMatrixCorrectResponse,
+    AdminOrderMatrixResponse,
     AdminProjectDetailResponse,
     AdminProjectListResponse,
 )
 from app.schemas.orders import EmailResponse
+from app.services.admin_matrix_correction_service import (
+    AdminMatrixCorrectionBlockedError,
+    AdminMatrixCorrectionError,
+    AdminMatrixCorrectionService,
+)
 from app.services.admin_service import AdminConflictError, AdminNotFoundError, AdminService
 from app.services.checkout_service import CheckoutError, CheckoutNotFoundError
+from app.services.review_service import ReviewNotReadyError
+
+require_admin_or_supervisor = require_roles("admin", "supervisor")
 
 router = APIRouter(
     prefix="/admin",
     tags=["admin"],
-    dependencies=[Depends(require_admin)],
+    dependencies=[Depends(require_admin_or_supervisor)],
 )
 
 
@@ -61,12 +79,58 @@ def get_order(
         raise HTTPException(status_code=404, detail=str(exc)) from exc
 
 
+@router.get("/orders/{order_id}/matrix", response_model=AdminOrderMatrixResponse)
+def get_order_matrix(
+    order_id: UUID,
+    db: Session = Depends(get_db_session),
+    matrix: AdminMatrixCorrectionService = Depends(get_admin_matrix_correction_service),
+    artifacts=Depends(get_artifact_service),
+) -> AdminOrderMatrixResponse:
+    try:
+        return matrix.get_matrix(db, order_id, artifacts=artifacts)
+    except AdminNotFoundError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+    except ReviewNotReadyError as exc:
+        raise HTTPException(status_code=409, detail=str(exc)) from exc
+
+
+@router.post("/orders/{order_id}/matrix", response_model=AdminOrderMatrixCorrectResponse)
+def correct_order_matrix(
+    order_id: UUID,
+    body: AdminOrderMatrixCorrectRequest,
+    db: Session = Depends(get_db_session),
+    actor: AuthenticatedActor = Depends(require_admin_or_supervisor),
+    matrix: AdminMatrixCorrectionService = Depends(get_admin_matrix_correction_service),
+    artifacts=Depends(get_artifact_service),
+) -> AdminOrderMatrixCorrectResponse:
+    try:
+        response = matrix.correct_matrix(
+            db,
+            order_id,
+            body,
+            artifacts=artifacts,
+            actor_identifier=actor.identifier,
+        )
+    except AdminNotFoundError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+    except AdminMatrixCorrectionBlockedError as exc:
+        raise HTTPException(
+            status_code=409,
+            detail={"message": exc.reason, "validation": exc.validation},
+        ) from exc
+    except (AdminMatrixCorrectionError, ReviewNotReadyError) as exc:
+        raise HTTPException(status_code=409, detail=str(exc)) from exc
+
+    db.commit()
+    return response
+
+
 @router.patch("/orders/{order_id}/fulfillment", response_model=AdminFulfillmentUpdateResponse)
 def update_fulfillment(
     order_id: UUID,
     body: AdminFulfillmentUpdateRequest,
     db: Session = Depends(get_db_session),
-    actor: AdminActor = Depends(require_admin),
+    actor: AuthenticatedActor = Depends(require_admin_or_supervisor),
     admin: AdminService = Depends(get_admin_service),
 ) -> AdminFulfillmentUpdateResponse:
     try:
@@ -115,7 +179,7 @@ def list_catalog(
 def create_catalog_product(
     body: AdminCatalogProductCreateRequest,
     db: Session = Depends(get_db_session),
-    actor: AdminActor = Depends(require_admin),
+    actor: AuthenticatedActor = Depends(require_admin_or_supervisor),
     admin: AdminService = Depends(get_admin_service),
 ) -> AdminCatalogProductResponse:
     try:
@@ -132,7 +196,7 @@ def update_catalog_product(
     product_id: UUID,
     body: AdminCatalogProductUpdateRequest,
     db: Session = Depends(get_db_session),
-    actor: AdminActor = Depends(require_admin),
+    actor: AuthenticatedActor = Depends(require_admin_or_supervisor),
     admin: AdminService = Depends(get_admin_service),
 ) -> AdminCatalogProductResponse:
     try:
@@ -156,7 +220,7 @@ def create_catalog_price(
     product_id: UUID,
     body: AdminCatalogPriceCreateRequest,
     db: Session = Depends(get_db_session),
-    actor: AdminActor = Depends(require_admin),
+    actor: AuthenticatedActor = Depends(require_admin_or_supervisor),
     admin: AdminService = Depends(get_admin_service),
 ) -> AdminCatalogProductResponse:
     try:
@@ -187,7 +251,7 @@ def list_projects(
 def create_assisted_project(
     body: AdminAssistedProjectCreateRequest,
     db: Session = Depends(get_db_session),
-    actor: AdminActor = Depends(require_admin),
+    actor: AuthenticatedActor = Depends(require_admin_or_supervisor),
     admin: AdminService = Depends(get_admin_service),
 ) -> AdminProjectDetailResponse:
     response = admin.create_assisted_project(db, body, actor_identifier=actor.identifier)
@@ -212,7 +276,7 @@ def create_checkout_link(
     project_id: UUID,
     body: AdminCheckoutLinkCreateRequest,
     db: Session = Depends(get_db_session),
-    actor: AdminActor = Depends(require_admin),
+    actor: AuthenticatedActor = Depends(require_admin_or_supervisor),
     admin: AdminService = Depends(get_admin_service),
 ) -> AdminCheckoutLinkResponse:
     try:

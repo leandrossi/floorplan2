@@ -1,0 +1,404 @@
+<svg xmlns="http://www.w3.org/2000/svg" role="img" aria-labelledby="title desc" viewBox="0 0 960 540">
+  <title id="title">Recommended Kit motion prototype v1</title>
+  <desc id="desc">
+    Recommended Kit animation showing security levels, selected devices, and a final kit recommendation based on the risk diagnosis.
+  </desc>
+  <style>
+    :root {
+      color-scheme: light;
+      --black: #111;
+      --muted: #666;
+      --paper: #fbfaf7;
+      --white: #fff;
+      --hair: rgba(17, 17, 17, 0.11);
+      --rule: rgba(17, 17, 17, 0.26);
+      --blue: #2f78a5;
+      --amber: #a86a16;
+      --cycle: 9200ms;
+    }
+
+    svg {
+      background: var(--paper);
+      font-family: ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+    }
+
+    .stage {
+      fill: var(--white);
+      stroke: var(--rule);
+      stroke-width: 1.5;
+    }
+
+    .draft-grid {
+      stroke: var(--hair);
+      stroke-width: 1;
+    }
+
+    .panel,
+    .rule-card,
+    .status-card {
+      fill: rgba(255, 255, 255, 0.96);
+      stroke: var(--rule);
+      stroke-width: 1.5;
+    }
+
+    .panel-trace,
+    .card-trace {
+      fill: none;
+      stroke: var(--black);
+      stroke-dasharray: 720;
+      stroke-dashoffset: 720;
+      stroke-width: 1.6;
+      animation: traceIn var(--cycle) ease-in-out infinite;
+    }
+
+    .title {
+      fill: var(--black);
+      font-size: 28px;
+      font-weight: 800;
+      letter-spacing: 0;
+    }
+
+    .subtitle,
+    .copy,
+    .meta {
+      fill: var(--muted);
+      letter-spacing: 0;
+    }
+
+    .subtitle {
+      font-size: 14px;
+      font-weight: 620;
+    }
+
+    .copy {
+      font-size: 12px;
+      font-weight: 650;
+    }
+
+    .meta {
+      font-size: 11px;
+      font-weight: 740;
+    }
+
+    .plan-image {
+      opacity: 0;
+      animation: planIn var(--cycle) ease-in-out infinite;
+    }
+
+    .device-dot {
+      opacity: 0;
+      animation-duration: var(--cycle);
+      animation-timing-function: ease-in-out;
+      animation-iteration-count: infinite;
+    }
+
+    .d1 { animation-name: deviceIn1; }
+    .d2 { animation-name: deviceIn2; }
+    .d3 { animation-name: deviceIn3; }
+    .d4 { animation-name: deviceIn4; }
+    .d5 { animation-name: deviceIn5; }
+    .d6 { animation-name: deviceIn6; }
+    .d7 { animation-name: deviceIn7; }
+
+    .level {
+      opacity: 0;
+      animation: levelIn var(--cycle) ease-in-out infinite;
+    }
+
+    .level.l1 { animation-delay: 700ms; }
+    .level.l2 { animation-delay: 1400ms; }
+    .level.l3 { animation-delay: 2100ms; }
+
+    .level rect {
+      fill: rgba(255, 255, 255, 0.92);
+      stroke: rgba(17, 17, 17, 0.24);
+      stroke-width: 1.2;
+    }
+
+    .level.selected rect {
+      stroke: var(--black);
+      stroke-width: 2;
+    }
+
+    .level text {
+      fill: var(--black);
+      font-size: 11px;
+      font-weight: 780;
+    }
+
+    .level .bar {
+      fill: var(--black);
+    }
+
+    .rule-card {
+      opacity: 0;
+      animation: cardIn var(--cycle) ease-in-out infinite;
+    }
+
+    .r1 { animation-delay: 900ms; }
+    .r2 { animation-delay: 1700ms; }
+    .r3 { animation-delay: 2500ms; }
+
+    .rule-title {
+      fill: var(--black);
+      font-size: 15px;
+      font-weight: 780;
+      letter-spacing: 0;
+    }
+
+    .rule-note {
+      fill: var(--muted);
+      font-size: 11px;
+      font-weight: 650;
+      letter-spacing: 0;
+    }
+
+    .rule-icon {
+      fill: none;
+      stroke: var(--black);
+      stroke-linecap: square;
+      stroke-linejoin: miter;
+      stroke-width: 2.4;
+    }
+
+    .status-card {
+      opacity: 0;
+      animation: statusIn var(--cycle) ease-in-out infinite;
+    }
+
+    .status-title {
+      fill: var(--black);
+      font-size: 15px;
+      font-weight: 790;
+    }
+
+    .status-note {
+      fill: var(--muted);
+      font-size: 11px;
+      font-weight: 650;
+    }
+
+    .check-dot {
+      fill: var(--white);
+      stroke: var(--black);
+      stroke-width: 1.6;
+    }
+
+    .check-path {
+      fill: none;
+      stroke: var(--black);
+      stroke-linecap: square;
+      stroke-linejoin: miter;
+      stroke-width: 2.4;
+    }
+
+    .ready {
+      opacity: 0;
+      animation: readyIn var(--cycle) ease-in-out infinite;
+    }
+
+    .ready rect {
+      fill: var(--black);
+    }
+
+    .ready text {
+      fill: var(--white);
+      font-size: 12px;
+      font-weight: 760;
+    }
+
+    .ready path {
+      fill: none;
+      stroke: var(--white);
+      stroke-linecap: square;
+      stroke-linejoin: miter;
+      stroke-width: 3;
+    }
+
+    @keyframes traceIn {
+      0%, 24% { stroke-dashoffset: 720; }
+      48%, 88% { stroke-dashoffset: 0; }
+      100% { stroke-dashoffset: 0; }
+    }
+
+    @keyframes planIn {
+      0%, 8% { opacity: 0; }
+      20%, 96% { opacity: 1; }
+      100% { opacity: 1; }
+    }
+
+    @keyframes deviceIn1 {
+      0%, 32% { opacity: 0; }
+      42%, 90% { opacity: 1; }
+      100% { opacity: 0; }
+    }
+
+    @keyframes deviceIn2 {
+      0%, 35% { opacity: 0; }
+      45%, 90% { opacity: 1; }
+      100% { opacity: 0; }
+    }
+
+    @keyframes deviceIn3 {
+      0%, 38% { opacity: 0; }
+      48%, 90% { opacity: 1; }
+      100% { opacity: 0; }
+    }
+
+    @keyframes deviceIn4 {
+      0%, 41% { opacity: 0; }
+      51%, 90% { opacity: 1; }
+      100% { opacity: 0; }
+    }
+
+    @keyframes deviceIn5 {
+      0%, 44% { opacity: 0; }
+      54%, 90% { opacity: 1; }
+      100% { opacity: 0; }
+    }
+
+    @keyframes deviceIn6 {
+      0%, 47% { opacity: 0; }
+      57%, 90% { opacity: 1; }
+      100% { opacity: 0; }
+    }
+
+    @keyframes deviceIn7 {
+      0%, 50% { opacity: 0; }
+      60%, 90% { opacity: 1; }
+      100% { opacity: 0; }
+    }
+
+    @keyframes levelIn {
+      0%, 18% { opacity: 0; }
+      34%, 88% { opacity: 1; }
+      100% { opacity: 0; }
+    }
+
+    @keyframes cardIn {
+      0%, 18% { opacity: 0; }
+      30%, 88% { opacity: 1; }
+      98%, 100% { opacity: 0; }
+    }
+
+    @keyframes statusIn {
+      0%, 58% { opacity: 0; }
+      70%, 94% { opacity: 1; }
+      100% { opacity: 0; }
+    }
+
+    @keyframes readyIn {
+      0%, 72% { opacity: 0; }
+      82%, 92% { opacity: 1; }
+      99%, 100% { opacity: 0; }
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+      .panel-trace,
+      .card-trace,
+      .plan-image,
+      .device-dot,
+      .level,
+      .rule-card,
+      .status-card,
+      .ready {
+        animation: none !important;
+        opacity: 1;
+        stroke-dashoffset: 0;
+      }
+    }
+  </style>
+
+  <defs>
+    <clipPath id="kitClip">
+      <rect x="88" y="138" width="500" height="288" rx="0" />
+    </clipPath>
+  </defs>
+
+  <rect class="stage" x="24" y="24" width="912" height="492" rx="4" />
+
+  <g class="draft-grid" aria-hidden="true">
+    <path d="M64 64h856M64 104h856M64 144h856M64 184h856M64 224h856M64 264h856M64 304h856M64 344h856M64 384h856M64 424h856M64 464h856" />
+    <path d="M80 52v456M120 52v456M160 52v456M200 52v456M240 52v456M280 52v456M320 52v456M360 52v456M400 52v456M440 52v456M480 52v456M520 52v456M560 52v456M600 52v456M640 52v456M680 52v456M720 52v456M760 52v456M800 52v456M840 52v456M880 52v456" />
+  </g>
+
+  <g aria-hidden="true">
+    <rect class="panel" x="62" y="86" width="548" height="368" rx="0" />
+    <rect class="panel-trace" x="62" y="86" width="548" height="368" rx="0" />
+    <text class="meta" x="86" y="114">RECOMMENDED KIT / SECURITY LEVEL</text>
+
+    <g clip-path="url(#kitClip)">
+      <image class="plan-image" href="home-basic-simple-plan-generated.png" x="88" y="138" width="500" height="288" preserveAspectRatio="xMidYMid slice" />
+    </g>
+
+    <image class="device-dot d1" href="icons/recommended-kit-pir.png" x="204" y="170" width="22" height="22" preserveAspectRatio="xMidYMid meet" />
+    <image class="device-dot d2" href="icons/recommended-kit-pir.png" x="390" y="170" width="22" height="22" preserveAspectRatio="xMidYMid meet" />
+    <image class="device-dot d3" href="icons/recommended-kit-pir.png" x="510" y="296" width="22" height="22" preserveAspectRatio="xMidYMid meet" />
+    <image class="device-dot d6" href="icons/recommended-kit-pir.png" x="204" y="360" width="22" height="22" preserveAspectRatio="xMidYMid meet" />
+    <image class="device-dot d7" href="icons/recommended-kit-pir.png" x="450" y="360" width="22" height="22" preserveAspectRatio="xMidYMid meet" />
+    <image class="device-dot d4" href="icons/recommended-kit-panel.png" x="300" y="265" width="40" height="40" preserveAspectRatio="xMidYMid meet" />
+    <image class="device-dot d5" href="icons/recommended-kit-magnetic.png" x="344" y="370" width="22" height="25" preserveAspectRatio="xMidYMid meet" />
+
+    <g class="level l1" transform="translate(86 402)">
+      <rect x="0" y="0" width="86" height="28" rx="0" />
+      <rect class="bar" x="12" y="16" width="8" height="6" />
+      <rect class="bar" x="24" y="12" width="8" height="10" opacity="0.35" />
+      <rect class="bar" x="36" y="8" width="8" height="14" opacity="0.2" />
+      <text x="52" y="19">Basic</text>
+    </g>
+    <g class="level l2 selected" transform="translate(180 402)">
+      <rect x="0" y="0" width="112" height="28" rx="0" />
+      <rect class="bar" x="12" y="16" width="8" height="6" />
+      <rect class="bar" x="24" y="12" width="8" height="10" />
+      <rect class="bar" x="36" y="8" width="8" height="14" opacity="0.35" />
+      <text x="52" y="19">Advanced</text>
+    </g>
+    <g class="level l3" transform="translate(300 402)">
+      <rect x="0" y="0" width="92" height="28" rx="0" />
+      <rect class="bar" x="12" y="16" width="8" height="6" />
+      <rect class="bar" x="24" y="12" width="8" height="10" />
+      <rect class="bar" x="36" y="8" width="8" height="14" />
+      <text x="52" y="19">Pro</text>
+    </g>
+
+    <text class="copy" x="86" y="444">The recommended kit matches the diagnosis and selected security level.</text>
+  </g>
+
+  <g aria-hidden="true">
+    <text class="title" x="626" y="90">Recommended kit</text>
+    <text class="subtitle" x="626" y="116">
+      <tspan x="626" y="116">Choose the security level that fits</tspan>
+      <tspan x="626" y="134">the home's needs.</tspan>
+    </text>
+
+    <g class="rule-card r1" transform="translate(626 154)">
+      <rect class="rule-card" x="0" y="0" width="286" height="64" rx="0" />
+      <rect class="card-trace" x="0" y="0" width="286" height="64" rx="0" />
+      <image href="icons/recommended-kit-security-level.png" x="18" y="7" width="50" height="50" preserveAspectRatio="xMidYMid meet" />
+      <text class="rule-title" x="84" y="28">Security levels</text>
+      <text class="rule-note" x="84" y="47">More than one option is available</text>
+    </g>
+
+    <g class="rule-card r2" transform="translate(626 232)">
+      <rect class="rule-card" x="0" y="0" width="286" height="64" rx="0" />
+      <rect class="card-trace" x="0" y="0" width="286" height="64" rx="0" />
+      <image href="icons/recommended-kit-matched-devices.png" x="18" y="7" width="50" height="50" preserveAspectRatio="xMidYMid meet" />
+      <text class="rule-title" x="84" y="28">Matched devices</text>
+      <text class="rule-note" x="84" y="47">Sensors align with the floorplan</text>
+    </g>
+
+    <g class="rule-card r3" transform="translate(626 310)">
+      <rect class="rule-card" x="0" y="0" width="286" height="64" rx="0" />
+      <rect class="card-trace" x="0" y="0" width="286" height="64" rx="0" />
+      <image href="icons/recommended-kit-delivery.png" x="18" y="7" width="50" height="50" preserveAspectRatio="xMidYMid meet" />
+      <text class="rule-title" x="84" y="28">Ready to ship</text>
+      <text class="rule-note" x="84" y="47">The kit can be sent home</text>
+    </g>
+
+    <g class="ready" transform="translate(700 480)">
+      <rect x="0" y="0" width="154" height="32" rx="0" />
+      <path d="M18 16l8 8 18-21" />
+      <text x="56" y="21">Continue</text>
+    </g>
+  </g>
+</svg>

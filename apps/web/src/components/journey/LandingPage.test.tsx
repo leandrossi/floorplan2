@@ -41,8 +41,7 @@ describe("LandingPage", () => {
     expect(
       screen.getByRole("heading", { level: 1, name: "Turn a floorplan into a clear alarm kit." }),
     ).toBeInTheDocument();
-    expect(container.querySelector('img[src="/device-assets/panel.png"]')).toBeInTheDocument();
-    expect(container.querySelector('img[src="/device-assets/pir.png"]')).toBeInTheDocument();
+    expect(container.querySelector('img[src="/cover-01-blueprint-ai.png"]')).toBeInTheDocument();
     expect(screen.getByText("No guesswork")).toBeInTheDocument();
     expect(screen.getByText("Pay only after the final kit and price are confirmed.")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Start my plan" })).toBeEnabled();
@@ -55,6 +54,6 @@ describe("LandingPage", () => {
 
     await waitFor(() => expect(landingApi.createProject).toHaveBeenCalledTimes(1));
     expect(landingApi.trackEvent).toHaveBeenCalledWith("web_landing_cta_clicked", { project_id: "project-1" });
-    expect(router.push).toHaveBeenCalledWith("/plan/project-1");
+    expect(router.push).toHaveBeenCalledWith("/cliente-final/plan/project-1");
   });
 });

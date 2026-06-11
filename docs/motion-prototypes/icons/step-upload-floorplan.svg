@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" role="img" aria-labelledby="title desc" viewBox="0 0 64 64">
+  <title id="title">Upload a floorplan</title>
+  <desc id="desc">Architectural document icon with a folded corner, measured lines, and an Italian arch plan detail.</desc>
+  <g fill="none" stroke="currentColor" stroke-linecap="square" stroke-linejoin="miter" stroke-width="2.75">
+    <path d="M16 6h25l9 9v41h-34z" />
+    <path d="M41 6v9h9" />
+    <path d="M23 23h20M23 31h20M23 39h13" />
+    <path d="M8 24h6M8 32h6M8 40h6" />
+    <path d="M24 51v-9h12v9" />
+    <path d="M24 42c0-7 12-7 12 0" />
+    <path d="M14 56h38" />
+  </g>
+</svg>

@@ -1,0 +1,219 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Premortem — floorplan2 pilot</title>
+  <style>
+    :root {
+      --bg: #0a0e1a;
+      --card: #111827;
+      --border: #1e293b;
+      --text: #e2e8f0;
+      --muted: #94a3b8;
+      --accent: #3b82f6;
+      --danger: #ef4444;
+      --warn: #f59e0b;
+      --ok: #22c55e;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: ui-sans-serif, system-ui, -apple-system, Segoe UI, Roboto, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      line-height: 1.55;
+      padding: 32px 20px 64px;
+    }
+    .wrap { max-width: 1100px; margin: 0 auto; }
+    h1 { font-size: 2rem; letter-spacing: -0.04em; margin: 0 0 8px; }
+    .meta { color: var(--muted); font-size: 0.9rem; margin-bottom: 32px; }
+    .synthesis {
+      background: linear-gradient(135deg, #1e3a5f 0%, #111827 60%);
+      border: 1px solid #334155;
+      border-radius: 16px;
+      padding: 24px;
+      margin-bottom: 32px;
+    }
+    .synthesis h2 { margin: 0 0 16px; font-size: 1.25rem; color: #93c5fd; }
+    .synthesis section { margin-bottom: 18px; }
+    .synthesis section:last-child { margin-bottom: 0; }
+    .synthesis strong { color: #f8fafc; display: block; margin-bottom: 6px; }
+    .synthesis p, .synthesis ul { margin: 0; color: #cbd5e1; }
+    .synthesis ul { padding-left: 1.2rem; }
+    .synthesis li { margin: 6px 0; }
+    .grid {
+      display: grid;
+      gap: 16px;
+      grid-template-columns: repeat(auto-fill, minmax(320px, 1fr));
+    }
+    .card {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 18px;
+      border-top: 4px solid var(--accent-color, var(--accent));
+    }
+    .card h3 { margin: 0 0 4px; font-size: 1rem; }
+    .badge {
+      display: inline-block;
+      font-size: 0.7rem;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.06em;
+      padding: 3px 8px;
+      border-radius: 999px;
+      margin-bottom: 12px;
+    }
+    .badge.likely { background: rgba(245, 158, 11, 0.2); color: #fbbf24; }
+    .badge.danger { background: rgba(239, 68, 68, 0.2); color: #f87171; }
+    .badge.medium { background: rgba(59, 130, 246, 0.2); color: #60a5fa; }
+    .card p { margin: 0 0 12px; font-size: 0.9rem; color: #cbd5e1; }
+    .card .label { font-size: 0.75rem; font-weight: 700; color: var(--muted); text-transform: uppercase; letter-spacing: 0.05em; margin: 12px 0 4px; }
+    .card .assumption { color: #fde68a; font-style: italic; }
+    .card ul { margin: 0; padding-left: 1.1rem; font-size: 0.85rem; color: #94a3b8; }
+    .agents { color: var(--muted); font-size: 0.85rem; margin: 24px 0 12px; }
+    footer { margin-top: 48px; padding-top: 16px; border-top: 1px solid var(--border); color: var(--muted); font-size: 0.8rem; }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <h1>Premortem: floorplan2 pilot</h1>
+    <p class="meta">2026-05-26 · 7 failure modes analyzed · Subject: self-serve web + API launch (6 months post-mortem frame)</p>
+
+    <div class="synthesis">
+      <h2>Synthesis</h2>
+      <section>
+        <strong>Most likely failure</strong>
+        <p>Review-step churn combined with unsuitable uploads — homeowners never reach kit price because the matrix editor and/or garbage detection output feel broken.</p>
+      </section>
+      <section>
+        <strong>Most dangerous failure</strong>
+        <p>Production Stripe webhook / env mismatch — customers pay, orders stay pending, no confirmation email, manual reconciliation on day one.</p>
+      </section>
+      <section>
+        <strong>Hidden assumption</strong>
+        <p class="assumption">The documented main entry (Streamlit on Render) is the live customer product, while the actual funnel is Next.js + FastAPI without an equal deploy and ops story.</p>
+      </section>
+      <section>
+        <strong>Revised plan (concrete)</strong>
+        <ul>
+          <li>README + ops: declare <code>apps/web</code> + <code>apps/api</code> as prod; Streamlit internal only.</li>
+          <li>Ship co-deploy manifest + run one live checkout chain (web → API → S3 → webhook → paid order → email).</li>
+          <li>Block or reject bad uploads before planner run — don’t rely on passive guide cards.</li>
+          <li>Add assisted review escape hatch for pilot; measure review→approved conversion.</li>
+          <li>Move planner off request thread (job queue or worker) before marketing traffic.</li>
+          <li>Playwright smoke on upload → analysis → review matrix visible; gate PRs touching <code>PlanJourney.tsx</code>.</li>
+        </ul>
+      </section>
+      <section>
+        <strong>Pre-launch checklist</strong>
+        <ul>
+          <li>Prod API URL, CORS, Stripe webhook on same environment</li>
+          <li>One real payment → one paid order + email</li>
+          <li>Test upload gate with good PNG vs photo vs sketch</li>
+          <li>Funnel metrics: review drop-off, planner p95 duration</li>
+        </ul>
+      </section>
+    </div>
+
+    <p class="agents">7 parallel deep-dives (one agent per failure mode)</p>
+    <div class="grid">
+      <article class="card" style="--accent-color: #ef4444">
+        <span class="badge danger">High severity</span>
+        <h3>1. Sync planner blocking</h3>
+        <p>12 concurrent uploads; single worker stuck 2–4 min per Roboflow+planner run. 504s, refresh storms, upload→checkout 40%→8%.</p>
+        <div class="label">Assumption</div>
+        <p class="assumption">Traffic stays sparse enough for one synchronous worker.</p>
+        <div class="label">Early warnings</div>
+        <ul>
+          <li>p95 planner-run POST &gt; 60s</li>
+          <li>502/504 on other routes during bursts</li>
+        </ul>
+      </article>
+
+      <article class="card" style="--accent-color: #f59e0b">
+        <span class="badge likely">Likely</span>
+        <h3>2. Dual-stack confusion</h3>
+        <p>Streamlit patched; Next.js matrix broken after API drift. Checkout 12%→4%. Wrong repo hotfixed until traffic traced.</p>
+        <div class="label">Assumption</div>
+        <p class="assumption">README Streamlit path = paying customer surface.</p>
+        <div class="label">Early warnings</div>
+        <ul>
+          <li>Streamlit deploys without web deploys</li>
+          <li>Conversion drops, Streamlit sessions flat</li>
+        </ul>
+      </article>
+
+      <article class="card" style="--accent-color: #ef4444">
+        <span class="badge danger">High severity</span>
+        <h3>3. Deploy / env gap</h3>
+        <p>Web on staging API; live webhooks wrong; artifacts 403. First paid customers manually reconciled.</p>
+        <div class="label">Assumption</div>
+        <p class="assumption">Staging + one env var = production without API/web co-deploy.</p>
+        <div class="label">Early warnings</div>
+        <ul>
+          <li>Prod web calls staging API host</li>
+          <li>Stripe webhook 4xx on live endpoint</li>
+        </ul>
+      </article>
+
+      <article class="card" style="--accent-color: #f59e0b">
+        <span class="badge likely">Likely</span>
+        <h3>4. Bad floorplan uploads</h3>
+        <p>Guide images ignored; photos/sketches analyzed; unusable matrix; “AI misread my house.”</p>
+        <div class="label">Assumption</div>
+        <p class="assumption">Passive guidance changes what people upload.</p>
+        <div class="label">Early warnings</div>
+        <ul>
+          <li>&gt;60% uploads match bad-example profile</li>
+          <li>Review &gt;15 min, &gt;40% abandon, &gt;50 patches</li>
+        </ul>
+      </article>
+
+      <article class="card" style="--accent-color: #f59e0b">
+        <span class="badge likely">Likely</span>
+        <h3>5. Review-step churn</h3>
+        <p>“What is this grid?” — 8% upload→quote; never see proposals; exit “too complicated.”</p>
+        <div class="label">Assumption</div>
+        <p class="assumption">Homeowners will quickly sanity-check a matrix, not learn an editor.</p>
+        <div class="label">Early warnings</div>
+        <ul>
+          <li>&gt;40% leave review without approval</li>
+          <li>Support: “matrix” / “just want quote” &gt;15%</li>
+        </ul>
+      </article>
+
+      <article class="card" style="--accent-color: #ef4444">
+        <span class="badge danger">High severity</span>
+        <h3>6. Stripe webhook failure</h3>
+        <p>Staging test passed; prod charges OK; webhooks 4xx; orders pending; no email.</p>
+        <div class="label">Assumption</div>
+        <p class="assumption">Success page means backend processed payment.</p>
+        <div class="label">Early warnings</div>
+        <ul>
+          <li>Webhook failures while payments succeed</li>
+          <li>N Stripe sessions, 0 paid DB orders</li>
+        </ul>
+      </article>
+
+      <article class="card" style="--accent-color: #3b82f6">
+        <span class="badge medium">Operational</span>
+        <h3>7. No E2E tests</h3>
+        <p>CSS refactor breaks preview/matrix/pricing images; CI green; NPS 42→19; month to diagnose.</p>
+        <div class="label">Assumption</div>
+        <p class="assumption">Unit tests on flow/API cover visual journey regressions.</p>
+        <div class="label">Early warnings</div>
+        <ul>
+          <li>PlanJourney PRs without visual coverage</li>
+          <li>“Can’t see plan” tickets vs flat completion</li>
+        </ul>
+      </article>
+    </div>
+
+    <footer>
+      Premortem frame: pilot failed 6 months from now · Full transcript: premortem-transcript-20260526.md · Project: floorplan2
+    </footer>
+  </div>
+</body>
+</html>

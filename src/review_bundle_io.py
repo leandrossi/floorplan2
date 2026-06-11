@@ -78,14 +78,16 @@ def write_review_bundle(
     config_path: Path | None = None,
     *,
     security_level: str = "optimal",
+    cell_size_m: float | None = None,
 ) -> Path:
     """Write review_bundle.json next to step04 artifacts."""
-    cfg = load_config(config_path)
-    mx = cfg.get("matrix") or {}
-    cell_cm = float(mx.get("cell_size_cm", 5))
-    cell_size_m = cell_cm / 100.0
+    if cell_size_m is None:
+        cfg = load_config(config_path)
+        mx = cfg.get("matrix") or {}
+        cell_cm = float(mx.get("cell_size_cm", 5))
+        cell_size_m = cell_cm / 100.0
 
-    bundle = build_review_bundle(out_dir, cell_size_m, security_level=security_level)
+    bundle = build_review_bundle(out_dir, float(cell_size_m), security_level=security_level)
     path = out_dir / "review_bundle.json"
     save_json(path, bundle)
     return path

@@ -1,10 +1,17 @@
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, HTTPException, Request
+from fastapi import APIRouter, Depends, Header, HTTPException, Request
 from sqlalchemy.orm import Session
 
 from app.adapters.payment import PaymentWebhookVerificationError
-from app.deps import get_checkout_service, get_db_session
+from app.deps import (
+    AuthenticatedActor,
+    ensure_project_context_access,
+    get_checkout_service,
+    get_db_session,
+    get_optional_authenticated_actor,
+    get_project_service,
+)
 from app.schemas.checkout import (
     CheckoutSessionCreateRequest,
     CheckoutSessionResponse,
@@ -13,6 +20,7 @@ from app.schemas.checkout import (
 )
 from app.schemas.orders import EmailResponse, OrderResponse
 from app.services.checkout_service import CheckoutError, CheckoutNotFoundError, CheckoutService, OrderNotFoundError
+from app.services.project_service import ProjectNotFoundError, ProjectService
 
 router = APIRouter(tags=["checkout"])
 
@@ -20,11 +28,18 @@ router = APIRouter(tags=["checkout"])
 @router.post("/checkout-sessions", response_model=CheckoutSessionResponse)
 def create_checkout_session(
     body: CheckoutSessionCreateRequest,
+    actor: AuthenticatedActor | None = Depends(get_optional_authenticated_actor),
+    x_entry_context: str | None = Header(default=None, alias="X-Entry-Context"),
     db: Session = Depends(get_db_session),
     checkout: CheckoutService = Depends(get_checkout_service),
+    projects: ProjectService = Depends(get_project_service),
 ) -> CheckoutSessionResponse:
     try:
+        project = projects.get(db, body.project_id)
+        ensure_project_context_access(project, actor, x_entry_context)
         response = checkout.create_checkout_session(db, body)
+    except ProjectNotFoundError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
     except CheckoutNotFoundError as exc:
         raise HTTPException(status_code=404, detail=str(exc)) from exc
     except CheckoutError as exc:

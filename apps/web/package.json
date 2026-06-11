@@ -7,6 +7,10 @@
     "build": "next build",
     "start": "next start -H 0.0.0.0",
     "test": "vitest run",
+    "test:unit": "vitest run",
+    "test:e2e": "playwright test",
+    "test:smoke:room-naming": "playwright test e2e/room-naming.spec.ts",
+    "postinstall": "playwright install chromium || true",
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
@@ -15,6 +19,7 @@
     "react-dom": "^19.2.6"
   },
   "devDependencies": {
+    "@playwright/test": "^1.60.0",
     "@testing-library/jest-dom": "^6.9.1",
     "@testing-library/react": "^16.3.2",
     "@types/node": "^25.9.1",

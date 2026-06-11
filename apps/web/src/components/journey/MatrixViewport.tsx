@@ -53,6 +53,15 @@ type VisibleLayers = {
   devices: boolean;
 };
 
+type HighlightedRoom = {
+  source: string;
+  rawId: number;
+};
+
+// Sentinel paint value: draw a full room (wall perimeter + interior fill) from
+// one area drag. Negative so it never collides with real struct codes (0..4).
+export const ROOM_PAINT_VALUE = -1;
+
 const MAX_CANVAS_PIXELS = 4_000_000;
 const MIN_CELL_RENDER_SCALE = 2;
 const MAX_CELL_RENDER_SCALE = 12;
@@ -69,6 +78,9 @@ type MatrixViewportProps = {
   electricBoard?: number[] | null;
   devices?: MatrixDeviceMarker[];
   activeDeviceKey?: string | null;
+  highlightedRoom?: HighlightedRoom | null;
+  showRoomLayers?: boolean;
+  showDeviceToggle?: boolean;
   ariaLabel?: string;
   emptyLabel?: string;
   onPick?: (cell: number[]) => void;
@@ -98,6 +110,9 @@ export function MatrixViewport({
   electricBoard = null,
   devices = [],
   activeDeviceKey = null,
+  highlightedRoom = null,
+  showRoomLayers = true,
+  showDeviceToggle = true,
   ariaLabel = "Floorplan matrix",
   emptyLabel = "Loading the floorplan matrix...",
   onPick,
@@ -119,8 +134,11 @@ export function MatrixViewport({
 
   const gridHeight = struct?.length ?? 0;
   const gridWidth = struct?.[0]?.length ?? 0;
-  const hasRooms = Boolean(rooms?.length);
-  const hasInferredRooms = Boolean(roomsInferred?.length);
+  const hasRooms = showRoomLayers && Boolean(rooms?.length);
+  const hasInferredRooms = useMemo(
+    () => showRoomLayers && Boolean(roomsInferred?.some((row) => row?.some((value) => value !== 0))),
+    [roomsInferred, showRoomLayers],
+  );
   const hasValidation = Boolean(
     validationCells?.error?.length || validationCells?.warningShort?.length || validationCells?.warningLong?.length,
   );
@@ -175,11 +193,14 @@ export function MatrixViewport({
         const roomId = rooms?.[row]?.[col] ?? 0;
         const inferredRoomId = roomsInferred?.[row]?.[col] ?? 0;
 
-        if (visibleLayers.rooms && roomId > 0 && struct[row]?.[col] === 4) {
+        if (showRoomLayers && visibleLayers.rooms && roomId > 0 && struct[row]?.[col] === 4) {
           color = blendRgb(color, colorForRoom(roomId), 0.24);
         }
-        if (visibleLayers.inferredRooms && inferredRoomId > 0 && roomId <= 0 && struct[row]?.[col] === 4) {
+        if (showRoomLayers && visibleLayers.inferredRooms && inferredRoomId !== 0 && roomId <= 0 && struct[row]?.[col] === 4) {
           color = blendRgb(color, [124, 58, 237], 0.2);
+        }
+        if (isHighlightedRoomCell(highlightedRoom, roomId, inferredRoomId, struct[row]?.[col] ?? 0)) {
+          color = blendRgb(color, [20, 184, 166], 0.56);
         }
 
         image.data[offset] = color[0];
@@ -239,10 +260,12 @@ export function MatrixViewport({
     electricBoard,
     devices,
     activeDeviceKey,
+    highlightedRoom,
     mode,
     paintValue,
     previewCells,
     visibleLayers,
+    showRoomLayers,
     iconVersion,
   ]);
 
@@ -409,7 +432,7 @@ export function MatrixViewport({
               Markers
             </button>
           ) : null}
-          {hasDevices ? (
+          {hasDevices && showDeviceToggle ? (
             <button
               className={visibleLayers.devices ? styles.matrixToolbarActive : ""}
               type="button"
@@ -467,7 +490,7 @@ function describeCell(
   const cellType = labelForCell(struct[row]?.[col] ?? 0);
   const room = rooms?.[row]?.[col] ?? 0;
   const inferred = roomsInferred?.[row]?.[col] ?? 0;
-  const roomText = room > 0 ? `room ${room}` : inferred > 0 ? `inferred room ${inferred}` : "no room";
+  const roomText = room > 0 ? `room ${room}` : inferred !== 0 ? `inferred room ${Math.abs(inferred)}` : "no room";
   return `row ${row}, col ${col}: ${cellType}, ${roomText}`;
 }
 
@@ -490,6 +513,20 @@ function labelForCell(value: number): string {
 function colorForRoom(roomId: number): [number, number, number] {
   const hue = (roomId * 47) % 360;
   return hslToRgb(hue, 72, 58);
+}
+
+function isHighlightedRoomCell(
+  highlightedRoom: HighlightedRoom | null,
+  roomId: number,
+  inferredRoomId: number,
+  cellValue: number,
+): boolean {
+  if (!highlightedRoom || cellValue !== 4) return false;
+  if (highlightedRoom.source === "detected") return roomId === highlightedRoom.rawId;
+  if (highlightedRoom.source === "inferred") {
+    return inferredRoomId !== 0 && Math.abs(inferredRoomId) === Math.abs(highlightedRoom.rawId);
+  }
+  return false;
 }
 
 function hslToRgb(h: number, s: number, l: number): [number, number, number] {
@@ -539,16 +576,47 @@ function drawValidationCells(ctx: CanvasRenderingContext2D, cells: MatrixCell[],
 }
 
 function drawPaintPreview(ctx: CanvasRenderingContext2D, cells: MatrixCell[], value: number) {
-  const color = colorForCell(value);
   ctx.save();
-  ctx.fillStyle = `rgba(${color[0]}, ${color[1]}, ${color[2]}, 0.78)`;
   ctx.strokeStyle = "rgba(37, 99, 235, 0.85)";
   ctx.lineWidth = 1;
+
+  if (value === ROOM_PAINT_VALUE) {
+    const bbox = boundingBox(cells);
+    for (const [row, col] of cells) {
+      const isBorder =
+        bbox !== null &&
+        (row === bbox.minRow || row === bbox.maxRow || col === bbox.minCol || col === bbox.maxCol);
+      const color = colorForCell(isBorder ? 1 : 4);
+      ctx.fillStyle = `rgba(${color[0]}, ${color[1]}, ${color[2]}, 0.82)`;
+      ctx.fillRect(col, row, 1, 1);
+      ctx.strokeRect(col, row, 1, 1);
+    }
+    ctx.restore();
+    return;
+  }
+
+  const color = colorForCell(value);
+  ctx.fillStyle = `rgba(${color[0]}, ${color[1]}, ${color[2]}, 0.78)`;
   for (const [row, col] of cells) {
     ctx.fillRect(col, row, 1, 1);
     ctx.strokeRect(col, row, 1, 1);
   }
   ctx.restore();
+}
+
+function boundingBox(cells: MatrixCell[]): { minRow: number; maxRow: number; minCol: number; maxCol: number } | null {
+  if (!cells.length) return null;
+  let minRow = Infinity;
+  let maxRow = -Infinity;
+  let minCol = Infinity;
+  let maxCol = -Infinity;
+  for (const [row, col] of cells) {
+    minRow = Math.min(minRow, row);
+    maxRow = Math.max(maxRow, row);
+    minCol = Math.min(minCol, col);
+    maxCol = Math.max(maxCol, col);
+  }
+  return { minRow, maxRow, minCol, maxCol };
 }
 
 function drawMarker(

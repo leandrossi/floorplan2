@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" role="img" aria-labelledby="title desc" viewBox="0 0 64 64">
+  <title id="title">Ship to your home</title>
+  <desc id="desc">Delivery-to-home icon with a small Italian facade and a shipment box.</desc>
+  <g fill="none" stroke="currentColor" stroke-linecap="square" stroke-linejoin="miter" stroke-width="2.75">
+    <path d="M7 28h25v25h-25z" />
+    <path d="M7 28l12.5-12 12.5 12" />
+    <path d="M16 53v-13h8v13" />
+    <path d="M13 33h13" />
+    <path d="M39 32h18v21h-18z" />
+    <path d="M39 32l9-9 9 9" />
+    <path d="M43 41h10" />
+    <path d="M5 53h54" />
+  </g>
+</svg>

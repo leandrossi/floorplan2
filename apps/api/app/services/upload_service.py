@@ -9,6 +9,7 @@ from pathlib import Path
 from sqlalchemy.orm import Session
 
 from app.adapters.storage.base import StorageAdapter
+from app.config import get_settings
 from app.db.models.floorplan_upload import FloorplanUpload
 from app.services.artifact_service import ArtifactService
 from app.services.project_service import ProjectService
@@ -66,6 +67,13 @@ class UploadService:
         if not raw_bytes:
             row.validation_status = "invalid"
             row.validation_error = "File is empty."
+            db.flush()
+            return row
+
+        max_bytes = get_settings().max_upload_bytes
+        if len(raw_bytes) > max_bytes:
+            row.validation_status = "invalid"
+            row.validation_error = f"File exceeds the maximum size of {get_settings().max_upload_mb} MB."
             db.flush()
             return row
 

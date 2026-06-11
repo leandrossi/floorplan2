@@ -1,0 +1,484 @@
+<svg xmlns="http://www.w3.org/2000/svg" role="img" aria-labelledby="title desc" viewBox="0 0 960 540">
+  <title id="title">Home Basic architectural motion prototype</title>
+  <desc id="desc">
+    Architectural-style onboarding animation with a drafted floorplan, straight door and window symbols, and four service steps represented by custom icons.
+  </desc>
+  <style>
+    :root {
+      color-scheme: light;
+      --ink: #171b22;
+      --muted: #5e6878;
+      --paper: #fffdf8;
+      --panel: rgba(255, 253, 248, 0.9);
+      --blue: #1858d8;
+      --green: #6f7c55;
+      --terracotta: #b84a32;
+      --rule: rgba(31, 39, 52, 0.18);
+      --cycle: 6400ms;
+    }
+
+    svg {
+      background: #f5f1e8;
+      font-family: ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+    }
+
+    .photo {
+      animation: photoBreath var(--cycle) ease-in-out infinite;
+      opacity: 0.82;
+      transform-origin: 50% 50%;
+    }
+
+    .wash {
+      fill: rgba(255, 253, 248, 0.42);
+    }
+
+    .frame {
+      fill: none;
+      stroke: rgba(31, 39, 52, 0.18);
+      stroke-width: 2;
+    }
+
+    .plan-sheet {
+      fill: rgba(255, 253, 248, 0.92);
+      filter: drop-shadow(0 20px 34px rgba(31, 39, 52, 0.18));
+      stroke: rgba(31, 39, 52, 0.16);
+      stroke-width: 2;
+    }
+
+    .paper-grid {
+      stroke: rgba(31, 39, 52, 0.07);
+      stroke-width: 1;
+    }
+
+    .plan-wall {
+      fill: none;
+      stroke: var(--ink);
+      stroke-linecap: square;
+      stroke-linejoin: miter;
+      stroke-width: 7;
+      stroke-dasharray: 860;
+      stroke-dashoffset: 860;
+      animation: drawPlan var(--cycle) ease-in-out infinite;
+    }
+
+    .plan-detail {
+      fill: none;
+      stroke: rgba(23, 27, 34, 0.72);
+      stroke-linecap: square;
+      stroke-linejoin: miter;
+      stroke-width: 4;
+      stroke-dasharray: 520;
+      stroke-dashoffset: 520;
+      animation: drawDetails var(--cycle) ease-in-out infinite;
+    }
+
+    .window-line {
+      fill: none;
+      stroke: var(--blue);
+      stroke-linecap: square;
+      stroke-width: 5;
+      stroke-dasharray: 160;
+      stroke-dashoffset: 160;
+      animation: drawWindows var(--cycle) ease-in-out infinite;
+    }
+
+    .door-line {
+      fill: none;
+      stroke: var(--green);
+      stroke-linecap: square;
+      stroke-width: 6;
+      stroke-dasharray: 120;
+      stroke-dashoffset: 120;
+      animation: drawDoors var(--cycle) ease-in-out infinite;
+    }
+
+    .measure {
+      fill: none;
+      stroke: rgba(31, 39, 52, 0.32);
+      stroke-linecap: square;
+      stroke-width: 2;
+    }
+
+    .measure text,
+    .label {
+      fill: var(--muted);
+      font-size: 13px;
+      font-weight: 650;
+      letter-spacing: 0;
+    }
+
+    .headline {
+      fill: var(--ink);
+      font-size: 22px;
+      font-weight: 760;
+      letter-spacing: 0;
+    }
+
+    .subhead {
+      fill: var(--muted);
+      font-size: 13px;
+      font-weight: 620;
+      letter-spacing: 0;
+    }
+
+    .bullet {
+      opacity: 0;
+      transform-box: fill-box;
+      transform-origin: center;
+      animation: bulletIn var(--cycle) cubic-bezier(0.22, 1, 0.36, 1) infinite;
+    }
+
+    .bullet-1 {
+      animation-delay: 700ms;
+    }
+
+    .bullet-2 {
+      animation-delay: 1180ms;
+    }
+
+    .bullet-3 {
+      animation-delay: 1660ms;
+    }
+
+    .bullet-4 {
+      animation-delay: 2140ms;
+    }
+
+    .bullet-card {
+      fill: var(--panel);
+      stroke: rgba(31, 39, 52, 0.18);
+      stroke-width: 1.5;
+    }
+
+    .bullet-index {
+      fill: rgba(24, 88, 216, 0.12);
+      stroke: rgba(24, 88, 216, 0.34);
+      stroke-width: 1.5;
+    }
+
+    .bullet-number {
+      fill: var(--blue);
+      font-size: 12px;
+      font-weight: 800;
+    }
+
+    .icon {
+      fill: none;
+      stroke: var(--ink);
+      stroke-linecap: square;
+      stroke-linejoin: miter;
+      stroke-width: 3;
+    }
+
+    .icon-blue {
+      stroke: var(--blue);
+    }
+
+    .icon-green {
+      stroke: var(--green);
+    }
+
+    .icon-terracotta {
+      stroke: var(--terracotta);
+    }
+
+    .connector {
+      fill: none;
+      stroke: rgba(24, 88, 216, 0.35);
+      stroke-dasharray: 180;
+      stroke-dashoffset: 180;
+      stroke-linecap: square;
+      stroke-width: 2;
+      animation: connect var(--cycle) ease-in-out infinite;
+    }
+
+    .connector-1 {
+      animation-delay: 780ms;
+    }
+
+    .connector-2 {
+      animation-delay: 1260ms;
+    }
+
+    .connector-3 {
+      animation-delay: 1740ms;
+    }
+
+    .connector-4 {
+      animation-delay: 2220ms;
+    }
+
+    .scan {
+      fill: rgba(24, 88, 216, 0.12);
+      opacity: 0;
+      animation: scanPlan var(--cycle) ease-in-out infinite;
+    }
+
+    .ready {
+      opacity: 0;
+      transform-box: fill-box;
+      transform-origin: center;
+      animation: readyIn var(--cycle) ease-in-out infinite;
+    }
+
+    .ready rect {
+      fill: rgba(111, 124, 85, 0.12);
+      stroke: rgba(111, 124, 85, 0.44);
+      stroke-width: 1.5;
+    }
+
+    .ready path {
+      fill: none;
+      stroke: var(--green);
+      stroke-linecap: square;
+      stroke-linejoin: miter;
+      stroke-width: 4;
+    }
+
+    @keyframes photoBreath {
+      0%,
+      100% {
+        transform: scale(1);
+      }
+      52% {
+        transform: scale(1.015);
+      }
+    }
+
+    @keyframes drawPlan {
+      0%,
+      14% {
+        stroke-dashoffset: 860;
+      }
+      34%,
+      86% {
+        stroke-dashoffset: 0;
+      }
+      100% {
+        stroke-dashoffset: 0;
+      }
+    }
+
+    @keyframes drawDetails {
+      0%,
+      20% {
+        stroke-dashoffset: 520;
+      }
+      42%,
+      86% {
+        stroke-dashoffset: 0;
+      }
+      100% {
+        stroke-dashoffset: 0;
+      }
+    }
+
+    @keyframes drawWindows {
+      0%,
+      25% {
+        stroke-dashoffset: 160;
+      }
+      45%,
+      86% {
+        stroke-dashoffset: 0;
+      }
+      100% {
+        stroke-dashoffset: 0;
+      }
+    }
+
+    @keyframes drawDoors {
+      0%,
+      29% {
+        stroke-dashoffset: 120;
+      }
+      48%,
+      86% {
+        stroke-dashoffset: 0;
+      }
+      100% {
+        stroke-dashoffset: 0;
+      }
+    }
+
+    @keyframes scanPlan {
+      0%,
+      46% {
+        opacity: 0;
+        transform: translateX(-120px);
+      }
+      50% {
+        opacity: 1;
+      }
+      68% {
+        opacity: 1;
+        transform: translateX(292px);
+      }
+      74%,
+      100% {
+        opacity: 0;
+        transform: translateX(292px);
+      }
+    }
+
+    @keyframes bulletIn {
+      0%,
+      18% {
+        opacity: 0;
+        transform: translateX(14px);
+      }
+      28%,
+      78% {
+        opacity: 1;
+        transform: translateX(0);
+      }
+      94%,
+      100% {
+        opacity: 0;
+        transform: translateX(-4px);
+      }
+    }
+
+    @keyframes connect {
+      0%,
+      27% {
+        opacity: 0;
+        stroke-dashoffset: 180;
+      }
+      40%,
+      80% {
+        opacity: 1;
+        stroke-dashoffset: 0;
+      }
+      96%,
+      100% {
+        opacity: 0;
+        stroke-dashoffset: 0;
+      }
+    }
+
+    @keyframes readyIn {
+      0%,
+      68% {
+        opacity: 0;
+        transform: translateY(6px);
+      }
+      78%,
+      88% {
+        opacity: 1;
+        transform: translateY(0);
+      }
+      98%,
+      100% {
+        opacity: 0;
+        transform: translateY(-2px);
+      }
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+      .photo,
+      .plan-wall,
+      .plan-detail,
+      .window-line,
+      .door-line,
+      .scan,
+      .bullet,
+      .connector,
+      .ready {
+        animation: none !important;
+        opacity: 1;
+        transform: none;
+        stroke-dashoffset: 0;
+      }
+
+      .scan {
+        opacity: 0;
+      }
+    }
+  </style>
+
+  <image class="photo" href="home-basic-architect-plan.png" x="-10" y="-18" width="980" height="576" preserveAspectRatio="xMidYMid slice" />
+  <rect class="wash" x="0" y="0" width="960" height="540" />
+  <rect class="frame" x="24" y="24" width="912" height="492" rx="8" />
+
+  <g aria-hidden="true">
+    <rect class="plan-sheet" x="76" y="74" width="492" height="350" rx="4" />
+    <g class="paper-grid">
+      <path d="M112 108h420M112 144h420M112 180h420M112 216h420M112 252h420M112 288h420M112 324h420M112 360h420" />
+      <path d="M128 96v306M164 96v306M200 96v306M236 96v306M272 96v306M308 96v306M344 96v306M380 96v306M416 96v306M452 96v306M488 96v306M524 96v306" />
+    </g>
+
+    <text class="label" x="108" y="110">HOME BASIC / FLOORPLAN SETUP</text>
+
+    <g transform="translate(130 136)">
+      <path class="plan-wall" d="M0 0h292v210h-292zM0 82h126M126 0v210M126 132h166M220 0v132M220 132v78" />
+      <path class="plan-detail" d="M36 82v128M36 132h90M126 52h94M220 52h72M0 164h36M166 132v78" />
+      <path class="window-line" d="M62 0h62M292 34v64M20 210h72M292 156v34" />
+      <path class="door-line" d="M126 176h36M206 132h36M0 112h34M250 210h42" />
+      <rect class="scan" x="-16" y="-12" width="64" height="234" />
+    </g>
+
+    <g class="measure">
+      <path d="M130 374h292M130 366v16M422 366v16M442 136v210M434 136h16M434 346h16" />
+    </g>
+
+    <g class="ready" transform="translate(252 442)">
+      <rect x="0" y="0" width="156" height="38" rx="19" />
+      <path d="M23 19l10 10 22-24" />
+      <text class="label" x="66" y="25">Ready to start</text>
+    </g>
+  </g>
+
+  <g aria-hidden="true">
+    <text class="headline" x="620" y="92">How it works</text>
+    <text class="subhead" x="620" y="116">A guided path from plan to delivered kit.</text>
+
+    <path class="connector connector-1" d="M600 168h-94" />
+    <path class="connector connector-2" d="M600 246h-126" />
+    <path class="connector connector-3" d="M600 324h-106" />
+    <path class="connector connector-4" d="M600 402h-148" />
+
+    <g class="bullet bullet-1" transform="translate(608 138)">
+      <rect class="bullet-card" x="0" y="0" width="278" height="56" rx="6" />
+      <circle class="bullet-index" cx="28" cy="28" r="16" />
+      <text class="bullet-number" x="24" y="33">1</text>
+      <g transform="translate(60 15)">
+        <path class="icon icon-blue" d="M4 0h22l8 8v26h-30zM26 0v8h8M10 18h18M10 26h14" />
+      </g>
+      <text class="label" x="106" y="34">Cargamos un plano</text>
+    </g>
+
+    <g class="bullet bullet-2" transform="translate(608 216)">
+      <rect class="bullet-card" x="0" y="0" width="278" height="56" rx="6" />
+      <circle class="bullet-index" cx="28" cy="28" r="16" />
+      <text class="bullet-number" x="24" y="33">2</text>
+      <g transform="translate(58 13)">
+        <path class="icon icon-terracotta" d="M16 2l14 26h-28zM16 12v8M16 25v2" />
+        <path class="icon icon-blue" d="M42 6v30M34 14h16M36 24h12" />
+      </g>
+      <text class="label" x="106" y="34">Analizamos los riesgos</text>
+    </g>
+
+    <g class="bullet bullet-3" transform="translate(608 294)">
+      <rect class="bullet-card" x="0" y="0" width="278" height="56" rx="6" />
+      <circle class="bullet-index" cx="28" cy="28" r="16" />
+      <text class="bullet-number" x="24" y="33">3</text>
+      <g transform="translate(58 12)">
+        <path class="icon icon-green" d="M20 2l16 6v12c0 12-8 18-16 22-8-4-16-10-16-22v-12z" />
+        <path class="icon icon-blue" d="M14 22l5 5 10-13" />
+      </g>
+      <text class="label" x="106" y="34">Cargamos sistema de seguridad</text>
+    </g>
+
+    <g class="bullet bullet-4" transform="translate(608 372)">
+      <rect class="bullet-card" x="0" y="0" width="278" height="56" rx="6" />
+      <circle class="bullet-index" cx="28" cy="28" r="16" />
+      <text class="bullet-number" x="24" y="33">4</text>
+      <g transform="translate(56 12)">
+        <path class="icon icon-green" d="M3 16h24v18h-24zM3 16l12-10 12 10" />
+        <path class="icon icon-blue" d="M34 20h20v14h-20zM34 20l10-8 10 8M27 34h34" />
+      </g>
+      <text class="label" x="106" y="34">Te lo enviamos a tu casa</text>
+    </g>
+  </g>
+</svg>

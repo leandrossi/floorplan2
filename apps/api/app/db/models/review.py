@@ -33,6 +33,18 @@ class Review(Base, TimestampMixin):
         JSON().with_variant(JSONB, "postgresql"),
         nullable=True,
     )
+    room_names_json: Mapped[list[dict[str, Any]] | None] = mapped_column(
+        JSON().with_variant(JSONB, "postgresql"),
+        nullable=True,
+    )
+    alarm_panel_location_json: Mapped[list[int] | None] = mapped_column(
+        JSON().with_variant(JSONB, "postgresql"),
+        nullable=True,
+    )
+    alarm_panel_criteria_json: Mapped[dict[str, Any] | None] = mapped_column(
+        JSON().with_variant(JSONB, "postgresql"),
+        nullable=True,
+    )
     struct_patch_json: Mapped[list[dict[str, int]]] = mapped_column(
         JSON().with_variant(JSONB, "postgresql"),
         nullable=False,

@@ -3,7 +3,8 @@ from uuid import UUID
 from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy.orm import Session
 
-from app.deps import get_artifact_service, get_db_session, get_proposal_service
+from app.db.models.projects import Project
+from app.deps import get_artifact_service, get_db_session, get_proposal_service, require_project_context_access
 from app.schemas.proposals import (
     ProposalGenerateRequest,
     ProposalListResponse,
@@ -21,6 +22,7 @@ router = APIRouter(prefix="/projects", tags=["proposals"])
 def generate_proposals(
     project_id: UUID,
     body: ProposalGenerateRequest,
+    _project: Project = Depends(require_project_context_access),
     db: Session = Depends(get_db_session),
     proposals: ProposalService = Depends(get_proposal_service),
     artifacts=Depends(get_artifact_service),
@@ -46,6 +48,7 @@ def generate_proposals(
 @router.get("/{project_id}/proposals", response_model=ProposalListResponse)
 def list_proposals(
     project_id: UUID,
+    _project: Project = Depends(require_project_context_access),
     db: Session = Depends(get_db_session),
     proposals: ProposalService = Depends(get_proposal_service),
     artifacts=Depends(get_artifact_service),
@@ -60,6 +63,7 @@ def list_proposals(
 def select_proposal(
     project_id: UUID,
     body: ProposalSelectionRequest,
+    _project: Project = Depends(require_project_context_access),
     db: Session = Depends(get_db_session),
     proposals: ProposalService = Depends(get_proposal_service),
 ) -> ProposalSelectionResponse:

@@ -84,3 +84,5 @@ For the first online test, uploads and generated outputs are temporary. They can
 - `config/pipeline_config.json` — cell size and thresholds
 
 See `docs/` for architecture and specs.
+
+**Full project map (diagrams + module reference):** [`docs/PROJECT_STRUCTURE.md`](docs/PROJECT_STRUCTURE.md)

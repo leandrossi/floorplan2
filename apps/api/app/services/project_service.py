@@ -23,6 +23,8 @@ class ProjectService:
         customer_id: uuid.UUID | None = None,
         property_id: uuid.UUID | None = None,
     ) -> Project:
+        if entry_context != "self_serve":
+            raise ValueError("Self-serve project creation only supports self_serve entry context.")
         project = Project(
             entry_context=entry_context,
             status="started",

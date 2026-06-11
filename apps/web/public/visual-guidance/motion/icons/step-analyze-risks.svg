@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" role="img" aria-labelledby="title desc" viewBox="0 0 64 64">
+  <title id="title">Analyze risks</title>
+  <desc id="desc">Risk analysis icon combining a classical pediment warning mark with architectural measuring lines.</desc>
+  <g fill="none" stroke="currentColor" stroke-linecap="square" stroke-linejoin="miter" stroke-width="2.75">
+    <path d="M25 7l20 34h-40z" />
+    <path d="M25 20v11M25 36v3" />
+    <path d="M47 11v42" />
+    <path d="M39 21h16M37 32h20M41 43h12" />
+    <path d="M12 47h26" />
+    <path d="M15 47v8M35 47v8" />
+  </g>
+</svg>

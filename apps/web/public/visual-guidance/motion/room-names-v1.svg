@@ -1,0 +1,425 @@
+<svg xmlns="http://www.w3.org/2000/svg" role="img" aria-labelledby="title desc" viewBox="0 0 960 540">
+  <title id="title">Room Names motion prototype v1</title>
+  <desc id="desc">
+    Room Names animation showing detected areas becoming clear unique room names, including a duplicate-name correction.
+  </desc>
+  <style>
+    :root {
+      color-scheme: light;
+      --black: #111;
+      --ink: #202020;
+      --muted: #666;
+      --paper: #fbfaf7;
+      --white: #fff;
+      --hair: rgba(17, 17, 17, 0.11);
+      --rule: rgba(17, 17, 17, 0.26);
+      --blue: #2f78a5;
+      --amber: #a86a16;
+      --cycle: 9200ms;
+    }
+
+    svg {
+      background: var(--paper);
+      font-family: ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+    }
+
+    .stage {
+      fill: var(--white);
+      stroke: var(--rule);
+      stroke-width: 1.5;
+    }
+
+    .draft-grid {
+      stroke: var(--hair);
+      stroke-width: 1;
+    }
+
+    .panel,
+    .name-card,
+    .status-card {
+      fill: rgba(255, 255, 255, 0.96);
+      stroke: var(--rule);
+      stroke-width: 1.5;
+    }
+
+    .panel-trace,
+    .name-trace {
+      fill: none;
+      stroke: var(--black);
+      stroke-dasharray: 720;
+      stroke-dashoffset: 720;
+      stroke-width: 1.6;
+      animation: traceIn var(--cycle) ease-in-out infinite;
+    }
+
+    .title {
+      fill: var(--black);
+      font-size: 32px;
+      font-weight: 800;
+      letter-spacing: 0;
+    }
+
+    .subtitle {
+      fill: var(--muted);
+      font-size: 14px;
+      font-weight: 620;
+      letter-spacing: 0;
+    }
+
+    .meta {
+      fill: var(--muted);
+      font-size: 11px;
+      font-weight: 740;
+      letter-spacing: 0;
+    }
+
+    .copy {
+      fill: var(--muted);
+      font-size: 12px;
+      font-weight: 650;
+      letter-spacing: 0;
+    }
+
+    .plan-image {
+      opacity: 0;
+      animation: planIn var(--cycle) ease-in-out infinite;
+    }
+
+    .area-overlay {
+      opacity: 0;
+      animation: overlayIn var(--cycle) ease-in-out infinite;
+    }
+
+    .area {
+      fill: rgba(17, 17, 17, 0.045);
+      stroke: rgba(17, 17, 17, 0.28);
+      stroke-dasharray: 6 6;
+      stroke-width: 1.4;
+    }
+
+    .area-highlight {
+      fill: rgba(47, 120, 165, 0.12);
+      stroke: var(--black);
+      stroke-width: 2;
+      opacity: 0;
+      animation: highlightRoom var(--cycle) ease-in-out infinite;
+    }
+
+    .room-label {
+      fill: var(--black);
+      font-size: 18px;
+      font-weight: 760;
+      letter-spacing: 0;
+      opacity: 0;
+      animation: labelIn var(--cycle) ease-in-out infinite;
+    }
+
+    .technical-label {
+      fill: var(--muted);
+      font-size: 13px;
+      font-weight: 720;
+      letter-spacing: 0;
+      opacity: 0;
+      animation: technicalIn var(--cycle) ease-in-out infinite;
+    }
+
+    .name-card {
+      opacity: 0;
+      animation: cardIn var(--cycle) ease-in-out infinite;
+    }
+
+    .n1 { animation-delay: 900ms; }
+    .n2 { animation-delay: 1600ms; }
+    .n3 { animation-delay: 2300ms; }
+    .n4 { animation-delay: 3000ms; }
+
+    .field-label {
+      fill: var(--muted);
+      font-size: 10px;
+      font-weight: 760;
+      letter-spacing: 0;
+    }
+
+    .field-value {
+      fill: var(--black);
+      font-size: 14px;
+      font-weight: 780;
+      letter-spacing: 0;
+    }
+
+    .field-error {
+      fill: var(--amber);
+      font-size: 10.5px;
+      font-weight: 720;
+      letter-spacing: 0;
+      opacity: 0;
+      animation: duplicateIn var(--cycle) ease-in-out infinite;
+    }
+
+    .duplicate-value {
+      animation: duplicateValue var(--cycle) ease-in-out infinite;
+    }
+
+    .corrected-value {
+      opacity: 0;
+      animation: correctedValue var(--cycle) ease-in-out infinite;
+    }
+
+    .status-card {
+      opacity: 0;
+      animation: statusIn var(--cycle) ease-in-out infinite;
+    }
+
+    .status-title {
+      fill: var(--black);
+      font-size: 15px;
+      font-weight: 790;
+      letter-spacing: 0;
+    }
+
+    .status-note {
+      fill: var(--muted);
+      font-size: 11px;
+      font-weight: 650;
+      letter-spacing: 0;
+    }
+
+    .check-dot {
+      fill: var(--white);
+      stroke: var(--black);
+      stroke-width: 1.6;
+    }
+
+    .check-path {
+      fill: none;
+      stroke: var(--black);
+      stroke-linecap: square;
+      stroke-linejoin: miter;
+      stroke-width: 2.4;
+    }
+
+    .warn-path {
+      fill: none;
+      stroke: var(--amber);
+      stroke-linecap: square;
+      stroke-linejoin: miter;
+      stroke-width: 2.4;
+      opacity: 0;
+      animation: duplicateIn var(--cycle) ease-in-out infinite;
+    }
+
+    .ready {
+      opacity: 0;
+      animation: readyIn var(--cycle) ease-in-out infinite;
+    }
+
+    .ready rect {
+      fill: var(--black);
+    }
+
+    .ready text {
+      fill: var(--white);
+      font-size: 12px;
+      font-weight: 760;
+    }
+
+    .ready path {
+      fill: none;
+      stroke: var(--white);
+      stroke-linecap: square;
+      stroke-linejoin: miter;
+      stroke-width: 3;
+    }
+
+    @keyframes traceIn {
+      0%, 24% { stroke-dashoffset: 720; }
+      48%, 88% { stroke-dashoffset: 0; }
+      100% { stroke-dashoffset: 0; }
+    }
+
+    @keyframes planIn {
+      0%, 8% { opacity: 0; }
+      20%, 96% { opacity: 1; }
+      100% { opacity: 1; }
+    }
+
+    @keyframes overlayIn {
+      0%, 26% { opacity: 0; }
+      38%, 92% { opacity: 1; }
+      100% { opacity: 1; }
+    }
+
+    @keyframes technicalIn {
+      0%, 30% { opacity: 0; }
+      44%, 58% { opacity: 1; }
+      72%, 100% { opacity: 0; }
+    }
+
+    @keyframes labelIn {
+      0%, 52% { opacity: 0; }
+      64%, 94% { opacity: 1; }
+      100% { opacity: 1; }
+    }
+
+    @keyframes highlightRoom {
+      0%, 34% { opacity: 0; }
+      42%, 52% { opacity: 1; }
+      60%, 68% { opacity: 0.35; }
+      76%, 86% { opacity: 1; }
+      94%, 100% { opacity: 0.25; }
+    }
+
+    @keyframes cardIn {
+      0%, 18% { opacity: 0; }
+      30%, 88% { opacity: 1; }
+      98%, 100% { opacity: 0; }
+    }
+
+    @keyframes duplicateIn {
+      0%, 48% { opacity: 0; }
+      58%, 70% { opacity: 1; }
+      82%, 100% { opacity: 0; }
+    }
+
+    @keyframes duplicateValue {
+      0%, 70% { opacity: 1; }
+      78%, 100% { opacity: 0; }
+    }
+
+    @keyframes correctedValue {
+      0%, 72% { opacity: 0; }
+      80%, 100% { opacity: 1; }
+    }
+
+    @keyframes statusIn {
+      0%, 58% { opacity: 0; }
+      70%, 94% { opacity: 1; }
+      100% { opacity: 0; }
+    }
+
+    @keyframes readyIn {
+      0%, 72% { opacity: 0; }
+      82%, 92% { opacity: 1; }
+      99%, 100% { opacity: 0; }
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+      .panel-trace,
+      .name-trace,
+      .plan-image,
+      .area-overlay,
+      .area-highlight,
+      .room-label,
+      .technical-label,
+      .name-card,
+      .field-error,
+      .warn-path,
+      .duplicate-value,
+      .corrected-value,
+      .status-card,
+      .ready {
+        animation: none !important;
+        opacity: 1;
+        stroke-dashoffset: 0;
+      }
+
+      .technical-label,
+      .duplicate-value,
+      .field-error,
+      .warn-path {
+        opacity: 0;
+      }
+    }
+  </style>
+
+  <defs>
+    <clipPath id="roomNamesClip">
+      <rect x="88" y="138" width="500" height="288" rx="0" />
+    </clipPath>
+  </defs>
+
+  <rect class="stage" x="24" y="24" width="912" height="492" rx="4" />
+
+  <g class="draft-grid" aria-hidden="true">
+    <path d="M64 64h856M64 104h856M64 144h856M64 184h856M64 224h856M64 264h856M64 304h856M64 344h856M64 384h856M64 424h856M64 464h856" />
+    <path d="M80 52v456M120 52v456M160 52v456M200 52v456M240 52v456M280 52v456M320 52v456M360 52v456M400 52v456M440 52v456M480 52v456M520 52v456M560 52v456M600 52v456M640 52v456M680 52v456M720 52v456M760 52v456M800 52v456M840 52v456M880 52v456" />
+  </g>
+
+  <g aria-hidden="true">
+    <rect class="panel" x="62" y="86" width="548" height="368" rx="0" />
+    <rect class="panel-trace" x="62" y="86" width="548" height="368" rx="0" />
+    <text class="meta" x="86" y="114">ROOM NAMES / LABEL AREAS</text>
+
+    <g clip-path="url(#roomNamesClip)">
+      <image class="plan-image" href="home-basic-simple-plan-generated.png" x="88" y="138" width="500" height="288" preserveAspectRatio="xMidYMid slice" />
+      <g class="area-overlay">
+        <rect class="area" x="112" y="162" width="192" height="98" />
+        <rect class="area" x="336" y="162" width="214" height="98" />
+        <rect class="area" x="112" y="282" width="192" height="112" />
+        <rect class="area" x="336" y="282" width="214" height="112" />
+      </g>
+      <rect class="area-highlight" x="112" y="282" width="192" height="112" />
+    </g>
+
+    <text class="technical-label" x="172" y="216">Area 1</text>
+    <text class="technical-label" x="410" y="216">Area 2</text>
+    <text class="technical-label" x="164" y="346">Area 3</text>
+    <text class="technical-label" x="416" y="346">Area 4</text>
+
+    <text class="room-label" x="166" y="216">Bedroom</text>
+    <text class="room-label" x="402" y="216">Bathroom</text>
+    <text class="room-label" x="148" y="346">Living Room</text>
+    <text class="room-label" x="414" y="346">Kitchen</text>
+
+    <text class="copy" x="86" y="438">Use clear, unique names so the protection plan is easy to review.</text>
+  </g>
+
+  <g aria-hidden="true">
+    <text class="title" x="626" y="92">Name the rooms</text>
+    <text class="subtitle" x="626" y="116">Turn detected areas into labels people understand.</text>
+
+    <g class="name-card n1" transform="translate(626 138)">
+      <rect class="name-card" x="0" y="0" width="286" height="58" rx="0" />
+      <rect class="name-trace" x="0" y="0" width="286" height="58" rx="0" />
+      <text class="field-label" x="18" y="21">AREA 1</text>
+      <text class="field-value" x="18" y="42">Bedroom</text>
+    </g>
+
+    <g class="name-card n2" transform="translate(626 210)">
+      <rect class="name-card" x="0" y="0" width="286" height="58" rx="0" />
+      <rect class="name-trace" x="0" y="0" width="286" height="58" rx="0" />
+      <text class="field-label" x="18" y="21">AREA 2</text>
+      <text class="field-value" x="18" y="42">Bathroom</text>
+    </g>
+
+    <g class="name-card n3" transform="translate(626 282)">
+      <rect class="name-card" x="0" y="0" width="286" height="58" rx="0" />
+      <rect class="name-trace" x="0" y="0" width="286" height="58" rx="0" />
+      <text class="field-label" x="18" y="21">AREA 3</text>
+      <text class="field-value duplicate-value" x="18" y="42">Bedroom</text>
+      <text class="field-value corrected-value" x="18" y="42">Living Room</text>
+      <path class="warn-path" d="M242 18v16M242 40v2" />
+      <text class="field-error" x="184" y="42">Duplicate</text>
+    </g>
+
+    <g class="name-card n4" transform="translate(626 354)">
+      <rect class="name-card" x="0" y="0" width="286" height="58" rx="0" />
+      <rect class="name-trace" x="0" y="0" width="286" height="58" rx="0" />
+      <text class="field-label" x="18" y="21">AREA 4</text>
+      <text class="field-value" x="18" y="42">Kitchen</text>
+    </g>
+
+    <g class="status-card status-card" transform="translate(626 430)">
+      <circle class="check-dot" cx="28" cy="30" r="14" />
+      <path class="check-path" d="M21 30l7 7 14-18" />
+      <text class="status-title" x="58" y="34">Names ready</text>
+      <text class="status-note" x="58" y="56">All required rooms are unique.</text>
+    </g>
+
+    <g class="ready" transform="translate(700 480)">
+      <rect x="0" y="0" width="154" height="32" rx="0" />
+      <path d="M18 16l8 8 18-21" />
+      <text x="56" y="21">Continue</text>
+    </g>
+  </g>
+</svg>

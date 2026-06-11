@@ -8,14 +8,16 @@ from uuid import UUID
 
 from app.adapters.email import LoggingEmailAdapter
 from app.db.models.catalog import PriceCatalogItem, Product
-from app.db.models.checkout import Email
+from app.db.models.checkout import Email, Order
 from app.db.models.events import Event
 from app.db.models.pricing import KitPriceSnapshot
+from app.db.models.projects import Project
 from app.db.seeds.catalog import seed_catalog
 from app.deps import get_email_adapter
 from app.main import app
 
 ADMIN_HEADERS = {"X-Admin-Token": "dev-admin-token"}
+SALES_HEADERS = {"X-Actor-Role": "sales", "X-Actor-Email": "seller@example.test"}
 PNG_BYTES = (
     b"\x89PNG\r\n\x1a\n\x00\x00\x00\rIHDR\x00\x00\x00\x01"
     b"\x00\x00\x00\x01\x08\x06\x00\x00\x00\x1f\x15\xc4\x89"
@@ -77,31 +79,36 @@ def _priced_assisted_project(client, db_session) -> tuple[str, dict]:
     project_id = _assisted_project(client)
     upload = client.post(
         f"/api/projects/{project_id}/floorplan-uploads",
+        headers=SALES_HEADERS,
         files={"file": ("plan.png", PNG_BYTES, "image/png")},
     ).json()
     run = client.post(
         f"/api/projects/{project_id}/planner-runs",
+        headers=SALES_HEADERS,
         json={"floorplan_upload_id": upload["floorplan_upload_id"]},
     ).json()
     assert run["status"] == "succeeded"
     assert client.patch(
         f"/api/projects/{project_id}/review",
+        headers=SALES_HEADERS,
         json={
             "main_entry_json": [1, 2],
             "electric_board_json": [3, 4],
             "struct_patch_json": [],
         },
     ).status_code == 200
-    assert client.post(f"/api/projects/{project_id}/review/approve").status_code == 200
-    assert client.post(f"/api/projects/{project_id}/risk").status_code == 200
-    proposals = client.post(f"/api/projects/{project_id}/proposals", json={}).json()["proposals"]
+    assert client.post(f"/api/projects/{project_id}/review/approve", headers=SALES_HEADERS).status_code == 200
+    assert client.post(f"/api/projects/{project_id}/risk", headers=SALES_HEADERS).status_code == 200
+    proposals = client.post(f"/api/projects/{project_id}/proposals", headers=SALES_HEADERS, json={}).json()["proposals"]
     recommended = next(row for row in proposals if row["security_level"] == "recommended")
     assert client.post(
         f"/api/projects/{project_id}/proposal-selection",
+        headers=SALES_HEADERS,
         json={"proposal_id": recommended["proposal_id"]},
     ).status_code == 200
     snapshot = client.post(
         f"/api/projects/{project_id}/kit-price-snapshots",
+        headers=SALES_HEADERS,
         json={"proposal_id": recommended["proposal_id"]},
     )
     assert snapshot.status_code == 200
@@ -199,9 +206,14 @@ def test_admin_can_list_and_inspect_paid_order(client, db_session) -> None:
     assert body["customer"]["email"] == "ada@example.test"
     assert body["property"]["address_line1"] == "Rua Teste 123"
     assert body["line_items"]
+    assert body["paid_line_items"]
+    assert body["price_revision"]["price_revision_status"] == "original"
+    assert body["price_revision"]["paid_total_cents"] == body["total_cents"]
     assert body["artifacts"]
+    assert body["floorplans"]["source"] == "uploaded"
     assert body["floorplans"]["original"]["url"].startswith("/api/artifacts/")
     assert body["floorplans"]["corrected"]["url"].startswith("/api/artifacts/")
+    assert body["floorplans"]["matrix_preview"]["url"].startswith("/api/artifacts/")
     assert body["floorplans"]["final_with_devices"]["url"].startswith("/api/artifacts/")
     assert body["floorplans"]["final_with_devices"]["kind"] == "proposal_overlay"
     assert body["payment_status"] == "paid"
@@ -211,6 +223,88 @@ def test_admin_can_list_and_inspect_paid_order(client, db_session) -> None:
     floorplan_response = client.get(body["floorplans"]["original"]["url"])
     assert floorplan_response.status_code == 200
     assert floorplan_response.headers["content-type"] == "image/png"
+
+    matrix = client.get(f"/api/admin/orders/{order_id}/matrix", headers=ADMIN_HEADERS)
+    assert matrix.status_code == 200
+    matrix_body = matrix.json()
+    assert matrix_body["pipeline"] in {"detected", "drawn"}
+    assert matrix_body["can_edit"] is True
+    assert isinstance(matrix_body["struct"], list)
+
+
+def test_admin_matrix_correction_recalculates_price_and_keeps_paid_snapshot(client, db_session) -> None:
+    project_id, order_id = _paid_admin_order(client, db_session)
+
+    before = client.get(f"/api/admin/orders/{order_id}", headers=ADMIN_HEADERS).json()
+    paid_snapshot_id = before["kit_price_snapshot_id"]
+    paid_total = before["total_cents"]
+
+    response = client.post(
+        f"/api/admin/orders/{order_id}/matrix",
+        headers=ADMIN_HEADERS,
+        json={"pipeline": "detected", "struct_patch_json": []},
+    )
+    assert response.status_code == 200
+    body = response.json()
+    assert body["price"]["paid_total_cents"] == paid_total
+    assert body["price"]["price_revision_status"] == "price_adjusted"
+    assert body["price"]["revised_total_cents"] == body["price"]["paid_total_cents"] + body["price"]["price_delta_cents"]
+    assert body["floorplans"]["final_with_devices"]["kind"] == "proposal_overlay"
+
+    after = client.get(f"/api/admin/orders/{order_id}", headers=ADMIN_HEADERS).json()
+    assert after["kit_price_snapshot_id"] == paid_snapshot_id
+    assert after["total_cents"] == paid_total
+    assert after["price_revision"]["price_revision_status"] == "price_adjusted"
+    assert after["paid_line_items"]
+
+    db_session.expire_all()
+    order = db_session.get(Order, UUID(order_id))
+    assert order.kit_price_snapshot_id == UUID(paid_snapshot_id)
+    assert order.active_kit_price_snapshot_id is not None
+    assert order.active_kit_price_snapshot_id != UUID(paid_snapshot_id)
+    assert order.active_proposal_id is not None
+    assert order.revised_by == "admin"
+
+    project = db_session.get(Project, UUID(project_id))
+    assert project.status == "paid"
+
+    event = db_session.query(Event).filter(Event.event_name == "admin_order_matrix_corrected").one()
+    assert event.properties_json["order_id"] == order_id
+    assert event.properties_json["paid_total_cents"] == paid_total
+
+
+def test_admin_matrix_correction_blocked_after_scheduling(client, db_session) -> None:
+    _, order_id = _paid_admin_order(client, db_session)
+    assert client.patch(
+        f"/api/admin/orders/{order_id}/fulfillment",
+        headers=ADMIN_HEADERS,
+        json={"fulfillment_status": "scheduled"},
+    ).status_code == 200
+
+    matrix = client.get(f"/api/admin/orders/{order_id}/matrix", headers=ADMIN_HEADERS).json()
+    assert matrix["can_edit"] is False
+    assert matrix["edit_blocked_reason"]
+
+    blocked = client.post(
+        f"/api/admin/orders/{order_id}/matrix",
+        headers=ADMIN_HEADERS,
+        json={"pipeline": "detected", "struct_patch_json": []},
+    )
+    assert blocked.status_code == 409
+
+    db_session.expire_all()
+    order = db_session.get(Order, UUID(order_id))
+    assert order.price_revision_status == "original"
+    assert order.active_kit_price_snapshot_id is None
+
+
+def test_admin_matrix_correction_requires_admin_token(client, db_session) -> None:
+    _, order_id = _paid_admin_order(client, db_session)
+    assert client.get(f"/api/admin/orders/{order_id}/matrix").status_code == 401
+    assert client.post(
+        f"/api/admin/orders/{order_id}/matrix",
+        json={"pipeline": "detected", "struct_patch_json": []},
+    ).status_code == 401
 
 
 def test_admin_fulfillment_queue_shows_customer_property_and_kit(client, db_session) -> None:
@@ -281,6 +375,8 @@ def test_admin_can_filter_and_inspect_projects(client, db_session) -> None:
     assert body["planner_runs"]
     assert body["artifacts"]
     assert body["review"]["status"] == "approved"
+    assert body["review"]["alarm_panel_location_json"] == [3, 4]
+    assert body["review"]["electric_board_json"] == [3, 4]
     assert len(body["proposals"]) == 3
     assert body["checkout_sessions"] == []
 
@@ -304,3 +400,19 @@ def test_admin_checkout_link_reuses_checkout_tables(client, db_session) -> None:
     detail = client.get(f"/api/admin/projects/{project_id}", headers=ADMIN_HEADERS)
     assert detail.status_code == 200
     assert detail.json()["checkout_sessions"][0]["checkout_session_id"] == checkout["checkout_session_id"]
+
+
+def test_sales_checkout_link_uses_sales_endpoint(client, db_session) -> None:
+    project_id, snapshot = _priced_assisted_project(client, db_session)
+
+    response = client.post(
+        f"/api/sales/projects/{project_id}/checkout-link",
+        headers=SALES_HEADERS,
+        json={"kit_price_snapshot_id": snapshot["kit_price_snapshot_id"]},
+    )
+
+    assert response.status_code == 200
+    body = response.json()
+    assert body["checkout"]["project_id"] == project_id
+    assert body["checkout"]["kit_price_snapshot_id"] == snapshot["kit_price_snapshot_id"]
+    assert body["delivery"] == {"mode": "link_only", "email_status": "not_sent"}

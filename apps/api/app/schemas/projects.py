@@ -38,6 +38,7 @@ class PlannerRunSummary(BaseModel):
     status: str
     phase: str | None = None
     progress: float | None = None
+    pipeline_version: str | None = None
     error_code: str | None = None
     error_message: str | None = None
 

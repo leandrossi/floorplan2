@@ -2,20 +2,38 @@ import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { AdminCatalogPage, AdminFulfillmentPage, AdminOrderDetailPage, AdminOrdersPage, AdminProjectDetailPage } from "./AdminPages";
 
-const adminApi = vi.hoisted(() => ({
-  listAdminOrders: vi.fn(),
-  listAdminFulfillmentOrders: vi.fn(),
-  getAdminOrder: vi.fn(),
-  getAdminProject: vi.fn(),
-  updateAdminFulfillment: vi.fn(),
-  resendAdminOrderConfirmation: vi.fn(),
-  listAdminCatalog: vi.fn(),
-  createAdminCatalogProduct: vi.fn(),
-  updateAdminCatalogProduct: vi.fn(),
-  createAdminCatalogPrice: vi.fn(),
-}));
+const { adminApi, ApiErrorMock } = vi.hoisted(() => {
+  class ApiErrorMock extends Error {
+    detail: unknown;
+    constructor(message: string, detail?: unknown) {
+      super(message);
+      this.detail = detail;
+    }
+  }
+  return {
+    adminApi: {
+      listAdminOrders: vi.fn(),
+      listAdminFulfillmentOrders: vi.fn(),
+      getAdminOrder: vi.fn(),
+      getAdminProject: vi.fn(),
+      updateAdminFulfillment: vi.fn(),
+      resendAdminOrderConfirmation: vi.fn(),
+      listAdminCatalog: vi.fn(),
+      createAdminCatalogProduct: vi.fn(),
+      updateAdminCatalogProduct: vi.fn(),
+      createAdminCatalogPrice: vi.fn(),
+      getAdminOrderMatrix: vi.fn(),
+      correctAdminOrderMatrix: vi.fn(),
+    },
+    ApiErrorMock,
+  };
+});
 
-vi.mock("@/lib/api", () => ({ api: adminApi }));
+vi.mock("@/lib/api", () => ({ api: adminApi, ApiError: ApiErrorMock }));
+vi.mock("@/components/journey/MatrixViewport", () => ({
+  MatrixViewport: () => <div data-testid="matrix-viewport" />,
+  ROOM_PAINT_VALUE: -1,
+}));
 
 function setToken() {
   document.cookie = "floorplan_admin_token=dev-admin-token";
@@ -75,6 +93,35 @@ const orderDetail = {
       subtotal_cents: 19900,
     },
   ],
+  paid_line_items: [
+    {
+      sku: "panel",
+      name: "Alarm panel",
+      device_type: "panel",
+      purpose: "Alarm control hub",
+      quantity: 1,
+      unit_price_cents: 19900,
+      subtotal_cents: 19900,
+    },
+  ],
+  price_revision: {
+    price_revision_status: "original",
+    paid_total_cents: 34600,
+    revised_total_cents: 34600,
+    price_delta_cents: 0,
+    currency: "EUR",
+    line_items: [
+      {
+        sku: "panel",
+        name: "Alarm panel",
+        device_type: "panel",
+        purpose: "Alarm control hub",
+        quantity: 1,
+        unit_price_cents: 19900,
+        subtotal_cents: 19900,
+      },
+    ],
+  },
   artifacts: [
     {
       artifact_id: "artifact-1",
@@ -88,11 +135,26 @@ const orderDetail = {
     },
   ],
   floorplans: {
+    source: "uploaded",
     original: {
       artifact_id: "artifact-original",
       label: "Original floorplan",
       kind: "upload",
       url: "/api/artifacts/artifact-original/content?token=original",
+      mime_type: "image/png",
+    },
+    matrix_preview: {
+      artifact_id: "artifact-matrix",
+      label: "Generated matrix",
+      kind: "review_preview",
+      url: "/api/artifacts/artifact-matrix/content?token=matrix",
+      mime_type: "image/png",
+    },
+    risk_overlay: {
+      artifact_id: "artifact-risk",
+      label: "Risk plan",
+      kind: "risk_overlay",
+      url: "/api/artifacts/artifact-risk/content?token=risk",
       mime_type: "image/png",
     },
     corrected: {
@@ -256,11 +318,11 @@ describe("admin pages", () => {
     render(<AdminOrderDetailPage orderId="order-1" />);
 
     expect(await screen.findByText("configured to fail")).toBeInTheDocument();
-    expect(screen.getByText("Original plan").closest("a")).toHaveAttribute(
+    expect(screen.getByText("Uploaded plan").closest("a")).toHaveAttribute(
       "href",
       "http://localhost:8000/api/artifacts/artifact-original/content?token=original",
     );
-    expect(screen.getByText("Final device plan").closest("a")).toHaveAttribute("target", "_blank");
+    expect(screen.getByText("Plan with devices").closest("a")).toHaveAttribute("target", "_blank");
     fireEvent.change(screen.getByLabelText("Status"), { target: { value: "scheduled" } });
     fireEvent.click(screen.getByText("Update status"));
     expect(await screen.findByText("Fulfillment updated from new to scheduled.")).toBeInTheDocument();
@@ -323,5 +385,77 @@ describe("admin pages", () => {
       }),
     );
     expect(await screen.findByText("Price updated. Existing orders and price snapshots were not changed.")).toBeInTheDocument();
+  });
+
+  it("renders recalculated price revision details after a correction", async () => {
+    adminApi.getAdminOrder.mockResolvedValue({
+      ...orderDetail,
+      price_revision: {
+        ...orderDetail.price_revision,
+        price_revision_status: "price_adjusted",
+        revised_total_cents: 36100,
+        price_delta_cents: 1500,
+      },
+    });
+
+    render(<AdminOrderDetailPage orderId="order-1" />);
+
+    expect(await screen.findByText("\u20ac361,00")).toBeInTheDocument();
+    expect(screen.getByText("\u20ac15,00")).toBeInTheDocument();
+    expect(
+      screen.getByText("Kit price was recalculated after a matrix correction. Reconcile payment offline."),
+    ).toBeInTheDocument();
+  });
+
+  it("opens the matrix editor and saves a correction", async () => {
+    adminApi.getAdminOrder.mockResolvedValue(orderDetail);
+    adminApi.getAdminOrderMatrix.mockResolvedValue({
+      order_id: "order-1",
+      pipeline: "detected",
+      can_edit: true,
+      edit_blocked_reason: null,
+      struct: [
+        [1, 1],
+        [1, 4],
+      ],
+      rooms: null,
+      rooms_inferred: null,
+      grid_shape: [2, 2],
+      struct_patch_json: [],
+      main_entry_json: [0, 0],
+      alarm_panel_location_json: [1, 1],
+      validation: null,
+      matrix_preview_url: null,
+      planner_run_id: "run-1",
+    });
+    adminApi.correctAdminOrderMatrix.mockResolvedValue({
+      floorplans: orderDetail.floorplans,
+      price: {
+        ...orderDetail.price_revision,
+        price_revision_status: "price_adjusted",
+        revised_total_cents: 36100,
+        price_delta_cents: 1500,
+      },
+    });
+
+    render(<AdminOrderDetailPage orderId="order-1" />);
+
+    fireEvent.click(await screen.findByText("Correct matrix"));
+
+    expect(await screen.findByTestId("matrix-viewport")).toBeInTheDocument();
+    await waitFor(() => expect(adminApi.getAdminOrderMatrix).toHaveBeenCalledWith("dev-admin-token", "order-1"));
+
+    const saveButton = screen.getByText("Save and recalculate");
+    await waitFor(() => expect(saveButton).not.toBeDisabled());
+    fireEvent.click(saveButton);
+
+    await waitFor(() =>
+      expect(adminApi.correctAdminOrderMatrix).toHaveBeenCalledWith(
+        "dev-admin-token",
+        "order-1",
+        expect.objectContaining({ pipeline: "detected", struct_patch_json: [] }),
+      ),
+    );
+    await waitFor(() => expect(screen.queryByTestId("matrix-viewport")).not.toBeInTheDocument());
   });
 });

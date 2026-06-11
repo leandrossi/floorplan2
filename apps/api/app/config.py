@@ -1,7 +1,11 @@
 from functools import lru_cache
+from pathlib import Path
 
 from pydantic import Field
 from pydantic_settings import BaseSettings, SettingsConfigDict
+
+_API_ROOT = Path(__file__).resolve().parents[1]
+_REPO_ROOT = Path(__file__).resolve().parents[3]
 
 
 class RuntimeConfigError(RuntimeError):
@@ -10,7 +14,7 @@ class RuntimeConfigError(RuntimeError):
 
 class Settings(BaseSettings):
     model_config = SettingsConfigDict(
-        env_file=".env",
+        env_file=(_REPO_ROOT / ".env", _API_ROOT / ".env", ".env"),
         env_file_encoding="utf-8",
         extra="ignore",
     )
@@ -62,6 +66,16 @@ class Settings(BaseSettings):
     admin_api_token: str = Field(default="dev-admin-token", alias="ADMIN_API_TOKEN")
     log_level: str = Field(default="INFO", alias="LOG_LEVEL")
     request_id_header: str = Field(default="X-Request-ID", alias="REQUEST_ID_HEADER")
+    max_upload_mb: int = Field(default=20, alias="MAX_UPLOAD_MB")
+    openai_api_key: str | None = Field(default=None, alias="OPENAI_API_KEY")
+    assistant_model: str = Field(default="gpt-4o-mini", alias="ASSISTANT_MODEL")
+    assistant_enabled: bool = Field(default=True, alias="ASSISTANT_ENABLED")
+    assistant_rate_limit_per_hour: int = Field(default=20, alias="ASSISTANT_RATE_LIMIT_PER_HOUR")
+    assistant_config_cache_seconds: int = Field(default=60, alias="ASSISTANT_CONFIG_CACHE_SECONDS")
+
+    @property
+    def max_upload_bytes(self) -> int:
+        return self.max_upload_mb * 1024 * 1024
 
     @property
     def cors_origin_list(self) -> list[str]:

@@ -34,6 +34,7 @@ from app.schemas.admin import (
     AdminFulfillmentOrderListResponse,
     AdminFulfillmentOrderResponse,
     AdminOrderFloorplansResponse,
+    AdminOrderPriceRevisionResponse,
     AdminFulfillmentUpdateResponse,
     AdminOrderDetailResponse,
     AdminOrderListResponse,
@@ -491,6 +492,14 @@ class AdminService:
     def _order_detail(self, db: Session, order: Order) -> AdminOrderDetailResponse:
         prop = db.get(Property, order.property_id)
         base = self._order_summary(db, order)
+        paid_line_items = self._line_items(db, order.kit_price_snapshot_id)
+        effective_snapshot_id = order.active_kit_price_snapshot_id or order.kit_price_snapshot_id
+        effective_line_items = (
+            self._line_items(db, effective_snapshot_id)
+            if effective_snapshot_id != order.kit_price_snapshot_id
+            else paid_line_items
+        )
+        revised_total = order.revised_total_cents or order.total_cents
         return AdminOrderDetailResponse(
             **base.model_dump(),
             checkout_session_id=order.checkout_session_id,
@@ -499,7 +508,16 @@ class AdminService:
             payment_provider=order.payment_provider,
             payment_provider_reference=order.payment_provider_reference,
             property=self._property_response(prop),
-            line_items=self._line_items(db, order.kit_price_snapshot_id),
+            line_items=effective_line_items,
+            paid_line_items=paid_line_items,
+            price_revision=AdminOrderPriceRevisionResponse(
+                price_revision_status=order.price_revision_status,
+                paid_total_cents=order.total_cents,
+                revised_total_cents=revised_total,
+                price_delta_cents=revised_total - order.total_cents,
+                currency=order.currency,
+                line_items=effective_line_items,
+            ),
             floorplans=self._order_floorplans(db, order),
             artifacts=[self._artifact_response(row) for row in self._project_artifacts(db, order.project_id)],
             email_attempts=[self._email_response(row) for row in self._emails_for_order(db, order.id)],
@@ -752,28 +770,119 @@ class AdminService:
         )
 
     def _order_floorplans(self, db: Session, order: Order) -> AdminOrderFloorplansResponse:
-        proposal = db.get(Proposal, order.proposal_id)
-        run = db.get(PlannerRun, proposal.planner_run_id) if proposal else None
-        upload = db.get(FloorplanUpload, run.floorplan_upload_id) if run else self._latest_upload(db, order.project_id)
-        review = db.get(Review, proposal.review_id) if proposal else self._latest_review(db, order.project_id)
+        order_proposal = db.get(Proposal, order.proposal_id)
+        security_level = order_proposal.security_level if order_proposal else None
+        review = self._effective_review(db, order, order_proposal)
+        run = None
+        if review is not None and review.planner_run_id:
+            run = db.get(PlannerRun, review.planner_run_id)
+        if run is None and order_proposal is not None:
+            run = db.get(PlannerRun, order_proposal.planner_run_id)
+        upload = (
+            db.get(FloorplanUpload, run.floorplan_upload_id)
+            if run is not None and run.floorplan_upload_id
+            else self._latest_upload(db, order.project_id)
+        )
+
+        source = "manual" if run is not None and run.pipeline_version == "drawn" else "uploaded"
 
         original = self._artifact_for_upload(db, upload)
+        matrix_preview = self._matrix_preview_artifact(db, review)
+        risk_overlay = self._risk_overlay_artifact(db, order.project_id, review)
         corrected = (
             db.get(Artifact, review.corrected_preview_artifact_id)
             if review and review.corrected_preview_artifact_id
             else None
         )
-        final_with_devices = (
-            db.get(Artifact, proposal.overlay_artifact_id)
-            if proposal and proposal.overlay_artifact_id
-            else None
-        )
+        final_with_devices = self._final_overlay_artifact(db, order.project_id, security_level, order_proposal)
 
         return AdminOrderFloorplansResponse(
+            source=source,
             original=self._floorplan_link(original, label="Original floorplan"),
+            matrix_preview=self._floorplan_link(matrix_preview, label="Generated matrix"),
+            risk_overlay=self._floorplan_link(risk_overlay, label="Risk plan"),
             corrected=self._floorplan_link(corrected, label="Client-corrected floorplan"),
             final_with_devices=self._floorplan_link(final_with_devices, label="Approved device plan"),
         )
+
+    def _effective_review(self, db: Session, order: Order, order_proposal: Proposal | None) -> Review | None:
+        latest_approved = (
+            db.query(Review)
+            .filter(Review.project_id == order.project_id, Review.status == "approved")
+            .order_by(Review.approved_at.desc(), Review.created_at.desc())
+            .first()
+        )
+        if latest_approved is not None:
+            return latest_approved
+        if order_proposal is not None and order_proposal.review_id:
+            review = db.get(Review, order_proposal.review_id)
+            if review is not None:
+                return review
+        return self._latest_review(db, order.project_id)
+
+    def _matrix_preview_artifact(self, db: Session, review: Review | None) -> Artifact | None:
+        if review is None:
+            return None
+        if review.corrected_preview_artifact_id:
+            corrected = db.get(Artifact, review.corrected_preview_artifact_id)
+            if corrected is not None:
+                return corrected
+        if review.planner_run_id is None:
+            return None
+        return (
+            db.query(Artifact)
+            .filter(
+                Artifact.project_id == review.project_id,
+                Artifact.planner_run_id == review.planner_run_id,
+                Artifact.kind == "review_preview",
+            )
+            .order_by(Artifact.created_at.desc())
+            .first()
+        )
+
+    def _risk_overlay_artifact(
+        self,
+        db: Session,
+        project_id: uuid.UUID,
+        review: Review | None,
+    ) -> Artifact | None:
+        rows = (
+            db.query(Artifact)
+            .filter(Artifact.project_id == project_id, Artifact.kind == "risk_overlay")
+            .order_by(Artifact.created_at.desc())
+            .all()
+        )
+        if review is not None:
+            for row in rows:
+                if (row.metadata_json or {}).get("review_id") == str(review.id):
+                    return row
+        return rows[0] if rows else None
+
+    def _final_overlay_artifact(
+        self,
+        db: Session,
+        project_id: uuid.UUID,
+        security_level: str | None,
+        order_proposal: Proposal | None,
+    ) -> Artifact | None:
+        if security_level is not None:
+            proposal = (
+                db.query(Proposal)
+                .filter(
+                    Proposal.project_id == project_id,
+                    Proposal.security_level == security_level,
+                    Proposal.status == "ready",
+                )
+                .order_by(Proposal.created_at.desc())
+                .first()
+            )
+            if proposal is not None and proposal.overlay_artifact_id:
+                overlay = db.get(Artifact, proposal.overlay_artifact_id)
+                if overlay is not None:
+                    return overlay
+        if order_proposal is not None and order_proposal.overlay_artifact_id:
+            return db.get(Artifact, order_proposal.overlay_artifact_id)
+        return None
 
     def _artifact_for_upload(self, db: Session, upload: FloorplanUpload | None) -> Artifact | None:
         if upload is None:
@@ -799,12 +908,18 @@ class AdminService:
     def _review_response(self, row: Review | None) -> AdminReviewResponse | None:
         if row is None:
             return None
+        alarm_panel_location = (
+            row.alarm_panel_location_json if row.alarm_panel_location_json is not None else row.electric_board_json
+        )
         return AdminReviewResponse(
             review_id=row.id,
             planner_run_id=row.planner_run_id,
             status=row.status,
             main_entry_json=row.main_entry_json,
-            electric_board_json=row.electric_board_json,
+            alarm_panel_location_json=alarm_panel_location,
+            electric_board_json=alarm_panel_location,
+            alarm_panel_criteria_json=row.alarm_panel_criteria_json,
+            room_names_json=row.room_names_json,
             validation=row.validation_json,
             approved_artifact_id=row.approved_artifact_id,
             corrected_preview_artifact_id=row.corrected_preview_artifact_id,

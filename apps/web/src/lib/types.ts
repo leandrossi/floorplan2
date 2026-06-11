@@ -33,8 +33,27 @@ export type PlannerRunSummary = {
   status: string;
   phase: string | null;
   progress: number | null;
+  pipeline_version: string | null;
   error_code: string | null;
   error_message: string | null;
+};
+
+export type CanvasPreset = "small" | "medium" | "large";
+
+export type DrawnFloorplanGridResponse = {
+  cell_size_m: number;
+  grid_shape: [number, number];
+  estimated_width_m: number;
+  estimated_height_m: number;
+  review_bundle_artifact_id: UUID | null;
+  review_bundle_url: string | null;
+};
+
+export type PlannerRun = PlannerRunSummary & {
+  project_id: UUID;
+  started_at: string | null;
+  finished_at: string | null;
+  artifacts: ArtifactSummary[];
 };
 
 export type ArtifactSummary = {
@@ -48,14 +67,20 @@ export type Review = {
   review_id: UUID | null;
   project_id: UUID;
   planner_run_id: UUID | null;
+  floorplan_source: "drawn" | "detected" | string;
   status: string;
   main_entry_json: number[] | null;
+  alarm_panel_location_json: number[] | null;
   electric_board_json: number[] | null;
+  alarm_panel_criteria_json: Record<string, unknown> | null;
+  room_candidates: RoomCandidate[];
+  room_names_json: Array<Record<string, unknown>> | null;
   struct_patch_json: Array<Record<string, number>>;
   validation: {
     blocking_errors: string[];
     warnings: string[];
     checklist: ReviewValidationItem[];
+    field_errors?: Record<string, string[]>;
     error_cells?: number[][];
     warning_short_cells?: number[][];
     warning_long_cells?: number[][];
@@ -69,6 +94,14 @@ export type Review = {
     corrected_preview_url: string | null;
   };
   approved_at: string | null;
+};
+
+export type RoomCandidate = {
+  room_key: string;
+  source: string;
+  raw_id: number;
+  required: boolean;
+  name: string | null;
 };
 
 export type ReviewValidationItem = {
@@ -161,6 +194,14 @@ export type CheckoutSession = {
   amount_cents: number;
   currency: string;
   expires_at: string;
+};
+
+export type SalesCheckoutLink = {
+  checkout: CheckoutSession;
+  delivery: {
+    mode: "link_only";
+    email_status: "not_sent";
+  };
 };
 
 export type CheckoutStatus = {
@@ -260,9 +301,43 @@ export type AdminFloorplanLink = {
 };
 
 export type AdminOrderFloorplans = {
+  source: "uploaded" | "manual";
   original: AdminFloorplanLink | null;
+  matrix_preview: AdminFloorplanLink | null;
+  risk_overlay: AdminFloorplanLink | null;
   corrected: AdminFloorplanLink | null;
   final_with_devices: AdminFloorplanLink | null;
+};
+
+export type AdminOrderPriceRevision = {
+  price_revision_status: string;
+  paid_total_cents: number;
+  revised_total_cents: number;
+  price_delta_cents: number;
+  currency: string;
+  line_items: KitLineItem[];
+};
+
+export type AdminOrderMatrix = {
+  order_id: UUID;
+  pipeline: "detected" | "drawn";
+  can_edit: boolean;
+  edit_blocked_reason: string | null;
+  struct: number[][];
+  rooms: number[][] | null;
+  rooms_inferred: number[][] | null;
+  grid_shape: number[] | null;
+  struct_patch_json: Array<Record<string, number>>;
+  main_entry_json: number[] | null;
+  alarm_panel_location_json: number[] | null;
+  validation: Record<string, unknown> | null;
+  matrix_preview_url: string | null;
+  planner_run_id: UUID | null;
+};
+
+export type AdminOrderMatrixCorrectResponse = {
+  floorplans: AdminOrderFloorplans;
+  price: AdminOrderPriceRevision;
 };
 
 export type AdminUpload = {
@@ -314,7 +389,10 @@ export type AdminReview = {
   planner_run_id: UUID;
   status: string;
   main_entry_json: number[] | null;
+  alarm_panel_location_json: number[] | null;
   electric_board_json: number[] | null;
+  alarm_panel_criteria_json: Record<string, unknown> | null;
+  room_names_json: Array<Record<string, unknown>> | null;
   validation: Record<string, unknown> | null;
   approved_artifact_id: UUID | null;
   corrected_preview_artifact_id: UUID | null;
@@ -358,6 +436,8 @@ export type AdminOrderDetail = AdminOrderSummary & {
   payment_provider_reference: string;
   property: AdminProperty;
   line_items: KitLineItem[];
+  paid_line_items: KitLineItem[];
+  price_revision: AdminOrderPriceRevision;
   floorplans: AdminOrderFloorplans;
   artifacts: AdminArtifact[];
   email_attempts: EmailAttempt[];

@@ -1,0 +1,335 @@
+<svg xmlns="http://www.w3.org/2000/svg" role="img" aria-labelledby="title desc" viewBox="0 0 640 360">
+  <title id="title">Home basics motion prototype</title>
+  <desc id="desc">
+    A technical floorplan receives four context signals, showing that home basics tune the recommendation before the floorplan is analyzed.
+  </desc>
+  <style>
+    :root {
+      color-scheme: light;
+      --ink: #171b22;
+      --muted: #667085;
+      --paper: #fffdf8;
+      --blue: #1858d8;
+      --green: #6f7c55;
+      --rule: rgba(31, 39, 52, 0.18);
+      --cycle: 4200ms;
+    }
+
+    svg {
+      background: #f8f6ef;
+      font-family: ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+    }
+
+    .panel {
+      fill: var(--paper);
+      stroke: rgba(31, 39, 52, 0.2);
+      stroke-width: 2;
+    }
+
+    .grid {
+      stroke: rgba(31, 39, 52, 0.08);
+      stroke-width: 1;
+    }
+
+    .caption {
+      fill: var(--muted);
+      font-size: 12px;
+      font-weight: 650;
+      letter-spacing: 0;
+    }
+
+    .micro {
+      fill: var(--muted);
+      font-size: 11px;
+      font-weight: 600;
+      letter-spacing: 0;
+    }
+
+    .plan-base {
+      fill: rgba(24, 88, 216, 0.04);
+      stroke: var(--ink);
+      stroke-linecap: square;
+      stroke-linejoin: round;
+      stroke-width: 7;
+    }
+
+    .plan-line {
+      fill: none;
+      stroke: var(--ink);
+      stroke-linecap: square;
+      stroke-linejoin: round;
+      stroke-width: 7;
+    }
+
+    .door {
+      fill: none;
+      stroke: var(--green);
+      stroke-linecap: round;
+      stroke-width: 6;
+    }
+
+    .accent-outline {
+      fill: none;
+      stroke: var(--blue);
+      stroke-linecap: round;
+      stroke-linejoin: round;
+      stroke-width: 3;
+      stroke-dasharray: 580;
+      stroke-dashoffset: 580;
+      opacity: 0;
+      animation: outlineReady var(--cycle) ease-in-out infinite;
+    }
+
+    .node {
+      opacity: 0;
+      transform-box: fill-box;
+      transform-origin: center;
+      animation: nodeIn var(--cycle) cubic-bezier(0.22, 1, 0.36, 1) infinite;
+    }
+
+    .node:nth-of-type(1) {
+      animation-delay: 0ms;
+    }
+
+    .node-card {
+      fill: #ffffff;
+      stroke: rgba(31, 39, 52, 0.22);
+      stroke-width: 2;
+    }
+
+    .node-icon {
+      fill: none;
+      stroke: var(--blue);
+      stroke-linecap: round;
+      stroke-linejoin: round;
+      stroke-width: 3;
+    }
+
+    .node-dot {
+      fill: var(--green);
+    }
+
+    .connector {
+      fill: none;
+      stroke: rgba(24, 88, 216, 0.46);
+      stroke-linecap: round;
+      stroke-width: 2.5;
+      stroke-dasharray: 130;
+      stroke-dashoffset: 130;
+      opacity: 0;
+      animation: connect var(--cycle) ease-in-out infinite;
+    }
+
+    .node-a,
+    .connector-a {
+      animation-delay: 180ms;
+    }
+
+    .node-b,
+    .connector-b {
+      animation-delay: 420ms;
+    }
+
+    .node-c,
+    .connector-c {
+      animation-delay: 660ms;
+    }
+
+    .node-d,
+    .connector-d {
+      animation-delay: 900ms;
+    }
+
+    .ready-badge {
+      opacity: 0;
+      transform-box: fill-box;
+      transform-origin: center;
+      animation: readyIn var(--cycle) ease-in-out infinite;
+    }
+
+    .ready-pill {
+      fill: rgba(111, 124, 85, 0.1);
+      stroke: rgba(111, 124, 85, 0.42);
+      stroke-width: 2;
+    }
+
+    .ready-check {
+      fill: none;
+      stroke: var(--green);
+      stroke-linecap: round;
+      stroke-linejoin: round;
+      stroke-width: 4;
+    }
+
+    .pulse-ring {
+      fill: none;
+      stroke: rgba(24, 88, 216, 0.22);
+      stroke-width: 2;
+      opacity: 0;
+      transform-box: fill-box;
+      transform-origin: center;
+      animation: ringPulse var(--cycle) ease-out infinite;
+    }
+
+    @keyframes nodeIn {
+      0%,
+      14% {
+        opacity: 0;
+        transform: translateY(8px) scale(0.96);
+      }
+      22%,
+      76% {
+        opacity: 1;
+        transform: translateY(0) scale(1);
+      }
+      92%,
+      100% {
+        opacity: 0;
+        transform: translateY(-3px) scale(0.99);
+      }
+    }
+
+    @keyframes connect {
+      0%,
+      22% {
+        opacity: 0;
+        stroke-dashoffset: 130;
+      }
+      34%,
+      78% {
+        opacity: 1;
+        stroke-dashoffset: 0;
+      }
+      94%,
+      100% {
+        opacity: 0;
+        stroke-dashoffset: 0;
+      }
+    }
+
+    @keyframes outlineReady {
+      0%,
+      46% {
+        opacity: 0;
+        stroke-dashoffset: 580;
+      }
+      62%,
+      82% {
+        opacity: 1;
+        stroke-dashoffset: 0;
+      }
+      96%,
+      100% {
+        opacity: 0;
+        stroke-dashoffset: 0;
+      }
+    }
+
+    @keyframes readyIn {
+      0%,
+      60% {
+        opacity: 0;
+        transform: translateY(6px) scale(0.96);
+      }
+      70%,
+      86% {
+        opacity: 1;
+        transform: translateY(0) scale(1);
+      }
+      96%,
+      100% {
+        opacity: 0;
+        transform: translateY(-2px) scale(0.99);
+      }
+    }
+
+    @keyframes ringPulse {
+      0%,
+      64% {
+        opacity: 0;
+        transform: scale(0.82);
+      }
+      72% {
+        opacity: 1;
+      }
+      88%,
+      100% {
+        opacity: 0;
+        transform: scale(1.08);
+      }
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+      .node,
+      .connector,
+      .accent-outline,
+      .ready-badge,
+      .pulse-ring {
+        animation: none !important;
+        opacity: 1;
+        transform: none;
+        stroke-dashoffset: 0;
+      }
+    }
+  </style>
+
+  <rect class="panel" x="28" y="22" width="584" height="316" rx="6" />
+
+  <g class="grid" aria-hidden="true">
+    <path d="M72 52v254M116 52v254M160 52v254M204 52v254M248 52v254M292 52v254M336 52v254M380 52v254M424 52v254M468 52v254M512 52v254M556 52v254" />
+    <path d="M58 70h526M58 114h526M58 158h526M58 202h526M58 246h526M58 290h526" />
+  </g>
+
+  <text class="caption" x="58" y="56">HOME BASICS</text>
+  <text class="micro" x="58" y="320">Context tunes the recommendation before floorplan analysis</text>
+
+  <g aria-hidden="true">
+    <rect class="plan-base" x="216" y="92" width="208" height="150" rx="2" />
+    <path class="plan-line" d="M216 151h86M302 92v150M302 178h122M370 92v86" />
+    <path class="door" d="M247 242q0-30 30-30" />
+    <path class="door" d="M424 130q-28 0-28 28" />
+    <path class="accent-outline" d="M210 86h220v162h-220z" />
+    <circle class="pulse-ring" cx="320" cy="167" r="92" />
+  </g>
+
+  <g aria-hidden="true">
+    <path class="connector connector-a" d="M176 104C206 104 208 132 234 132" />
+    <path class="connector connector-b" d="M464 104C436 104 434 132 406 132" />
+    <path class="connector connector-c" d="M176 244C206 244 210 206 238 206" />
+    <path class="connector connector-d" d="M464 244C434 244 430 206 402 206" />
+  </g>
+
+  <g class="node node-a" aria-hidden="true">
+    <rect class="node-card" x="72" y="78" width="104" height="52" rx="4" />
+    <path class="node-icon" d="M94 109V94h22v15M90 109h30" />
+    <circle class="node-dot" cx="150" cy="104" r="5" />
+    <text class="micro" x="92" y="121">Property</text>
+  </g>
+
+  <g class="node node-b" aria-hidden="true">
+    <rect class="node-card" x="464" y="78" width="104" height="52" rx="4" />
+    <path class="node-icon" d="M486 112h30M492 98h18M502 90v30" />
+    <circle class="node-dot" cx="542" cy="104" r="5" />
+    <text class="micro" x="486" y="121">Use</text>
+  </g>
+
+  <g class="node node-c" aria-hidden="true">
+    <rect class="node-card" x="72" y="218" width="104" height="52" rx="4" />
+    <path class="node-icon" d="M94 243l13 13 25-30" />
+    <circle class="node-dot" cx="150" cy="244" r="5" />
+    <text class="micro" x="92" y="261">Goal</text>
+  </g>
+
+  <g class="node node-d" aria-hidden="true">
+    <rect class="node-card" x="464" y="218" width="104" height="52" rx="4" />
+    <path class="node-icon" d="M503 224c14 0 25 11 25 25M503 234c8 0 15 7 15 15M503 244c3 0 5 2 5 5" />
+    <circle class="node-dot" cx="542" cy="244" r="5" />
+    <text class="micro" x="486" y="261">Area</text>
+  </g>
+
+  <g class="ready-badge" aria-hidden="true">
+    <rect class="ready-pill" x="250" y="270" width="140" height="36" rx="18" />
+    <path class="ready-check" d="M272 288l10 10 22-24" />
+    <text class="caption" x="313" y="293">Context ready</text>
+  </g>
+</svg>

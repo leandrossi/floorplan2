@@ -1,34 +1,48 @@
 "use client";
 
-import { FormEvent, type ReactNode, useEffect, useMemo, useRef, useState } from "react";
-import { api } from "@/lib/api";
+import { FormEvent, type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useRouter } from "next/navigation";
+import { ApiError, api, type EntryContext } from "@/lib/api";
 import { previousStep, stepForProject, stepIndex, type JourneyStep } from "@/lib/flow";
 import { formatCents } from "@/lib/money";
+import { getSalesActor, type SalesActor } from "@/lib/salesAuth";
 import type {
   ArtifactSummary,
+  CanvasPreset,
   CheckoutSession,
+  DrawnFloorplanGridResponse,
   KitPriceSnapshot,
+  PlannerRun,
+  PlannerRunSummary,
   Project,
   Proposal,
   ProposalDevice,
   Risk,
   Review,
+  RoomCandidate,
   ReviewValidationItem,
+  SalesCheckoutLink,
   UUID,
 } from "@/lib/types";
+import { AssistantWidget } from "@/components/assistant/AssistantWidget";
 import { Alert, Button, Field, Loading, SelectInput, TextInput } from "@/components/ui";
 import { WizardShell } from "./WizardShell";
+
+const MAX_UPLOAD_BYTES = 20 * 1024 * 1024;
 import {
   MatrixViewport,
+  ROOM_PAINT_VALUE,
   deviceImageSrc,
   type MatrixCell,
   type MatrixDeviceMarker,
   type MatrixValidationCells,
 } from "./MatrixViewport";
+import { VisualGuidanceController } from "./visual-guidance";
 import styles from "./Journey.module.css";
 
 type PlanJourneyProps = {
   projectId: UUID;
+  expectedEntryContext?: EntryContext;
 };
 
 type RefreshOptions = {
@@ -57,8 +71,22 @@ type ReviewMarkers = {
   electricBoard: number[] | null;
 };
 
-type ReviewStage = "plan-validation" | "main-entry" | "electric-board";
+type ReviewStage = "plan-validation" | "main-entry" | "alarm-panel-location";
 type ReviewSaveState = "idle" | "saving" | "saved" | "error";
+type UploadEntryMode = "file" | "draw";
+type DrawSubStep = 0 | 1 | 2;
+const PLANNER_RUN_POLL_INTERVAL_MS = 1500;
+
+const CANVAS_PRESET_OPTIONS: Array<{ id: CanvasPreset; label: string; hint: string }> = [
+  { id: "small", label: "Small home", hint: "60 x 60 cells" },
+  { id: "medium", label: "Medium home", hint: "80 x 80 cells" },
+  { id: "large", label: "Large home", hint: "100 x 100 cells" },
+];
+
+type RoomNameDraft = {
+  room_key: string;
+  name: string;
+};
 
 type ProposalDeviceRow = {
   key: string;
@@ -75,6 +103,7 @@ type JourneyCopy = {
 };
 
 const CELL_TYPES = [
+  { value: ROOM_PAINT_VALUE, label: "Room", kind: "room" },
   { value: 1, label: "Wall", kind: "wall" },
   { value: 2, label: "Window", kind: "window" },
   { value: 3, label: "Door", kind: "door" },
@@ -98,61 +127,113 @@ const journeyCopy: Record<JourneyStep, JourneyCopy> = {
     subtitle: "Confirm that walls, doors, windows, and zones look right before we build the kit.",
     watermark: "PLAN / 03",
   },
+  "room-naming": {
+    title: "Name the rooms",
+    subtitle: "Add clear room names so the protection plan can be easier to review.",
+    watermark: "PLAN / 04",
+  },
   "main-entry": {
     title: "Mark the main door",
     subtitle: "Show us the entrance you normally use so the keypad and access protection make sense.",
-    watermark: "PLAN / 04",
+    watermark: "PLAN / 05",
+  },
+  "alarm-panel-location": {
+    title: "Donde ponemos el panel de alarmas",
+    subtitle: "Mark the most logical interior point for the alarm panel installation.",
+    watermark: "PLAN / 06",
   },
   "electric-board": {
-    title: "Mark the electrical board",
-    subtitle: "Place the electrical board or the most logical point for the alarm panel.",
-    watermark: "PLAN / 05",
+    title: "Donde ponemos el panel de alarmas",
+    subtitle: "Mark the most logical interior point for the alarm panel installation.",
+    watermark: "PLAN / 06",
   },
   risk: {
     title: "Review the diagnosis",
     subtitle: "See the zones that should be protected first.",
-    watermark: "PLAN / 06",
+    watermark: "PLAN / 07",
   },
   proposals: {
     title: "Review the recommended kit",
     subtitle: "Inspect the proposed devices and where they sit on the approved plan.",
-    watermark: "PLAN / 07",
+    watermark: "PLAN / 08",
   },
   price: {
     title: "Confirm the price",
     subtitle: "Review the selected kit, line items, and demo checkout readiness.",
-    watermark: "PLAN / 08",
+    watermark: "PLAN / 09",
   },
   checkout: {
     title: "Checkout details",
     subtitle: "Add contact and service-address details for the demo checkout.",
-    watermark: "PLAN / 09",
+    watermark: "PLAN / 10",
   },
   confirmation: {
     title: "Proposal generated",
     subtitle: "The demo proposal is ready for the next commercial step.",
-    watermark: "PLAN / 10",
+    watermark: "PLAN / 11",
   },
 };
 
-export function PlanJourney({ projectId }: PlanJourneyProps) {
+export function PlanJourney({ projectId, expectedEntryContext = "self_serve" }: PlanJourneyProps) {
+  const router = useRouter();
   const [project, setProject] = useState<Project | null>(null);
   const [currentStep, setCurrentStep] = useState<JourneyStep>("qualification");
   const [snapshot, setSnapshot] = useState<KitPriceSnapshot | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [salesActor, setSalesActor] = useState<SalesActor | null>(null);
   const [loading, setLoading] = useState(true);
+  const routeAccess = useMemo(
+    () => ({ actor: salesActor, entryContext: expectedEntryContext }),
+    [expectedEntryContext, salesActor],
+  );
+  const trackVisualGuidanceApiEvent = useCallback(
+    (eventName: string, properties: Record<string, unknown>) => api.trackEvent(eventName, properties),
+    [],
+  );
 
   async function refresh(options: RefreshOptions = {}) {
-    const nextProject = await api.getProject(projectId);
+    const nextProject = await api.getProject(projectId, routeAccess);
+    if (nextProject.entry_context !== expectedEntryContext) {
+      router.replace(canonicalPlanPath(nextProject));
+      return;
+    }
     setProject(nextProject);
     setCurrentStep(options.step ?? stepForProject(nextProject));
   }
 
   useEffect(() => {
-    refresh()
-      .catch((exc) => setError(exc instanceof Error ? exc.message : "Could not load this plan."))
-      .finally(() => setLoading(false));
-  }, [projectId]);
+    const actor = expectedEntryContext === "assisted_sales" ? getSalesActor() : null;
+    setSalesActor(actor);
+    if (expectedEntryContext === "assisted_sales" && !actor) {
+      setLoading(false);
+      return;
+    }
+
+    async function loadProject() {
+      try {
+        const nextProject = await api.getProject(projectId, {
+          actor,
+          entryContext: expectedEntryContext,
+        });
+        if (nextProject.entry_context !== expectedEntryContext) {
+          router.replace(canonicalPlanPath(nextProject));
+          return;
+        }
+        setProject(nextProject);
+        setCurrentStep(stepForProject(nextProject));
+      } catch (exc) {
+        if (exc instanceof ApiError && exc.status === 403 && expectedEntryContext === "self_serve") {
+          router.replace(`/vendedor-alarmas/plan/${projectId}`);
+          return;
+        }
+        setError(exc instanceof Error ? exc.message : "Could not load this plan.");
+      } finally {
+        setLoading(false);
+      }
+    }
+
+    void loadProject();
+  }, [expectedEntryContext, projectId, router]);
 
   if (loading) {
     return (
@@ -160,6 +241,10 @@ export function PlanJourney({ projectId }: PlanJourneyProps) {
         <Loading label="Loading plan" />
       </main>
     );
+  }
+
+  if (expectedEntryContext === "assisted_sales" && !salesActor) {
+    return <SalesAccessRequired />;
   }
 
   if (!project) {
@@ -193,7 +278,14 @@ export function PlanJourney({ projectId }: PlanJourneyProps) {
         </div>
       ) : null}
       <div className={styles.stepGrid}>
+        <VisualGuidanceController
+          entryContext={project.entry_context as EntryContext}
+          projectId={project.project_id}
+          step={currentStep}
+          trackEvent={trackVisualGuidanceApiEvent}
+        />
         <StepRouter
+          actor={salesActor}
           project={project}
           step={currentStep}
           snapshot={snapshot}
@@ -203,11 +295,17 @@ export function PlanJourney({ projectId }: PlanJourneyProps) {
           onRefresh={refresh}
         />
       </div>
+      <AssistantWidget
+        entryContext={expectedEntryContext}
+        projectId={project.project_id}
+        stepId={currentStep}
+      />
     </WizardShell>
   );
 }
 
 function StepRouter({
+  actor,
   project,
   step,
   snapshot,
@@ -216,6 +314,7 @@ function StepRouter({
   onError,
   onRefresh,
 }: {
+  actor: SalesActor | null;
   project: Project;
   step: JourneyStep;
   snapshot: KitPriceSnapshot | null;
@@ -224,7 +323,7 @@ function StepRouter({
   onError: (message: string | null) => void;
   onRefresh: (options?: RefreshOptions) => Promise<void>;
 }) {
-  const common = { project, onError, onRefresh };
+  const common = { actor, project, onError, onRefresh };
   const previous = previousStep(step);
   let content: ReactNode;
 
@@ -234,10 +333,12 @@ function StepRouter({
     content = <UploadStep {...common} />;
   } else if (step === "plan-validation") {
     content = <ReviewStep {...common} stage="plan-validation" onStep={onStep} />;
+  } else if (step === "room-naming") {
+    content = <RoomNamingStep {...common} onContinue={() => onStep("main-entry")} />;
   } else if (step === "main-entry") {
     content = <ReviewStep {...common} stage="main-entry" onStep={onStep} />;
-  } else if (step === "electric-board") {
-    content = <ReviewStep {...common} stage="electric-board" onStep={onStep} />;
+  } else if (step === "alarm-panel-location" || step === "electric-board") {
+    content = <ReviewStep {...common} stage="alarm-panel-location" onStep={onStep} />;
   } else if (step === "risk") {
     content = <RiskStep {...common} onContinue={() => onStep("proposals")} />;
   } else if (step === "proposals") {
@@ -288,18 +389,22 @@ function StepRouter({
   );
 }
 
-function QualificationStep({ project, onError, onRefresh }: StepProps) {
+function QualificationStep({ actor, project, onError, onRefresh }: StepProps) {
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     onError(null);
     const form = new FormData(event.currentTarget);
     try {
-      await api.updateQualification(project.project_id, {
-        property_type: form.get("property_type"),
-        occupancy_type: form.get("occupancy_type"),
-        objective: form.get("objective"),
-        city_area: form.get("city_area"),
-      });
+      await api.updateQualification(
+        project.project_id,
+        {
+          property_type: form.get("property_type"),
+          occupancy_type: form.get("occupancy_type"),
+          objective: form.get("objective"),
+          city_area: form.get("city_area"),
+        },
+        projectAccess(project, actor),
+      );
       void api.trackEvent("web_qualification_saved", { project_id: project.project_id });
       await onRefresh();
     } catch (exc) {
@@ -351,7 +456,9 @@ function QualificationStep({ project, onError, onRefresh }: StepProps) {
   );
 }
 
-function UploadStep({ project, onError, onRefresh }: StepProps) {
+function UploadStep({ actor, project, onError, onRefresh }: StepProps) {
+  const [entryMode, setEntryMode] = useState<UploadEntryMode>("file");
+  const [canvasPreset, setCanvasPreset] = useState<CanvasPreset>("medium");
   const [file, setFile] = useState<File | null>(null);
   const [localPreviewUrl, setLocalPreviewUrl] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -371,18 +478,22 @@ function UploadStep({ project, onError, onRefresh }: StepProps) {
     return () => URL.revokeObjectURL(nextPreviewUrl);
   }, [file]);
 
-  async function submit(event: FormEvent) {
+  async function submitUpload(event: FormEvent) {
     event.preventDefault();
     if (!file) {
       onError("Choose a floorplan image or PDF first.");
       return;
     }
+    if (file.size > MAX_UPLOAD_BYTES) {
+      onError("The file exceeds the 20 MB maximum size.");
+      return;
+    }
     setBusy(true);
     onError(null);
     try {
-      const upload = await api.uploadFloorplan(project.project_id, file);
+      const upload = await api.uploadFloorplan(project.project_id, file, projectAccess(project, actor));
       if (!upload?.floorplan_upload_id) throw new Error("Upload did not return an ID.");
-      await api.startPlannerRun(project.project_id, upload.floorplan_upload_id);
+      await api.startPlannerRun(project.project_id, upload.floorplan_upload_id, projectAccess(project, actor));
       void api.trackEvent("web_floorplan_uploaded", { project_id: project.project_id });
       await onRefresh({ step: "plan-validation" });
     } catch (exc) {
@@ -392,37 +503,115 @@ function UploadStep({ project, onError, onRefresh }: StepProps) {
     }
   }
 
+  async function startDrawnFloorplan() {
+    setBusy(true);
+    onError(null);
+    try {
+      await api.createDrawnFloorplan(project.project_id, canvasPreset, projectAccess(project, actor));
+      void api.trackEvent("web_drawn_floorplan_created", {
+        project_id: project.project_id,
+        canvas_preset: canvasPreset,
+      });
+      await onRefresh({ step: "plan-validation" });
+    } catch (exc) {
+      onError(messageFrom(exc, "Could not start the drawing canvas."));
+    } finally {
+      setBusy(false);
+    }
+  }
+
   return (
     <div className={styles.uploadConsole}>
       <section className={styles.commandPanel}>
-        <form className={styles.form} onSubmit={submit}>
+        <div className={styles.form}>
           <div className={styles.formIntro}>
-            <h2>Floorplan file</h2>
+            <h2>How do you want to add your floorplan?</h2>
             <p className={styles.muted}>
-              Upload a PNG, JPEG, or PDF floorplan so we can prepare your protection plan.
+              Upload a file for automatic detection, or draw your home from scratch on a blank grid.
             </p>
           </div>
-          <div className={styles.fileField}>
-            <span className={styles.fileFieldLabel}>Floorplan file</span>
-            <label className={styles.filePicker}>
-              <span className={styles.filePickerButton}>Choose file</span>
-              <span className={styles.filePickerName}>{file?.name ?? "No file selected"}</span>
-              <input
-                accept="image/png,image/jpeg,application/pdf"
-                aria-label="Floorplan file"
-                className={styles.fileInput}
-                type="file"
-                onChange={(event) => {
-                  setFile(event.target.files?.[0] ?? null);
-                  onError(null);
-                }}
-              />
-            </label>
+          <div className={styles.segmented} role="tablist" aria-label="Floorplan entry mode">
+            <button
+              className={entryMode === "file" ? styles.segmentedActive : ""}
+              type="button"
+              role="tab"
+              aria-selected={entryMode === "file"}
+              onClick={() => {
+                setEntryMode("file");
+                onError(null);
+              }}
+            >
+              Upload file or photo
+            </button>
+            <button
+              className={entryMode === "draw" ? styles.segmentedActive : ""}
+              type="button"
+              role="tab"
+              aria-selected={entryMode === "draw"}
+              onClick={() => {
+                setEntryMode("draw");
+                onError(null);
+              }}
+            >
+              Draw from scratch
+            </button>
           </div>
-          <div className={styles.actions}>
-            <Button disabled={busy}>{busy ? "Uploading..." : "Upload and continue"}</Button>
-          </div>
-        </form>
+          {entryMode === "file" ? (
+            <form onSubmit={submitUpload}>
+              <div className={styles.fileField}>
+                <span className={styles.fileFieldLabel}>Floorplan file</span>
+                <label className={styles.filePicker}>
+                  <span className={styles.filePickerButton}>Choose file</span>
+                  <span className={styles.filePickerName}>{file?.name ?? "No file selected"}</span>
+                  <input
+                    accept="image/png,image/jpeg,application/pdf"
+                    aria-label="Floorplan file"
+                    className={styles.fileInput}
+                    type="file"
+                    onChange={(event) => {
+                      setFile(event.target.files?.[0] ?? null);
+                      onError(null);
+                    }}
+                  />
+                </label>
+              </div>
+              <div className={styles.actions}>
+                <Button disabled={busy}>{busy ? "Uploading..." : "Upload and continue"}</Button>
+              </div>
+            </form>
+          ) : (
+            <div>
+              <p className={styles.muted}>
+                Best on a large screen. Paint each room, add doors at real width, and we estimate scale from the
+                doors.
+              </p>
+              <div className={styles.toolSection}>
+                <span className={styles.toolLabel}>Canvas size</span>
+                <div className={styles.segmented}>
+                  {CANVAS_PRESET_OPTIONS.map((option) => (
+                    <button
+                      className={canvasPreset === option.id ? styles.segmentedActive : ""}
+                      key={option.id}
+                      type="button"
+                      aria-pressed={canvasPreset === option.id}
+                      onClick={() => setCanvasPreset(option.id)}
+                    >
+                      {option.label}
+                    </button>
+                  ))}
+                </div>
+                <small className={styles.muted}>
+                  {CANVAS_PRESET_OPTIONS.find((option) => option.id === canvasPreset)?.hint}
+                </small>
+              </div>
+              <div className={styles.actions}>
+                <Button disabled={busy} type="button" onClick={() => void startDrawnFloorplan()}>
+                  {busy ? "Preparing canvas..." : "Start drawing"}
+                </Button>
+              </div>
+            </div>
+          )}
+        </div>
       </section>
       <aside className={styles.previewPanel}>
         {previewUrl ? (
@@ -444,7 +633,304 @@ function UploadStep({ project, onError, onRefresh }: StepProps) {
   );
 }
 
+function RoomNamingStep({
+  actor,
+  project,
+  onError,
+  onContinue,
+}: StepProps & { onContinue: () => void }) {
+  const [review, setReview] = useState<Review | null>(null);
+  const [bundle, setBundle] = useState<ReviewBundle | null>(null);
+  const [drafts, setDrafts] = useState<RoomNameDraft[]>([]);
+  const [selectedRoomKey, setSelectedRoomKey] = useState<string | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [busy, setBusy] = useState(false);
+  const [saveState, setSaveState] = useState<ReviewSaveState>("idle");
+  const autosaveSeqRef = useRef(0);
+  const lastSavedDraftRef = useRef<string | null>(null);
+
+  const candidates = review?.room_candidates ?? [];
+  const selectedCandidate =
+    candidates.find((candidate) => candidate.room_key === selectedRoomKey) ?? candidates[0] ?? null;
+  const roomNameValidation = useMemo(
+    () => validateRoomNameDrafts(drafts, candidates),
+    [drafts, candidates],
+  );
+  const serverFieldErrors = useMemo(
+    () =>
+      roomNamesDraftKey(drafts) === lastSavedDraftRef.current
+        ? roomNameFieldErrorsFromReview(review)
+        : {},
+    [drafts, review],
+  );
+  const fieldErrors = useMemo(
+    () => mergeRoomNameErrors(roomNameValidation.errorsByRoom, serverFieldErrors),
+    [roomNameValidation.errorsByRoom, serverFieldErrors],
+  );
+  const effectiveStruct = useMemo(
+    () => applyPatchesToStruct(bundle?.struct ?? null, normalizePatches(review?.struct_patch_json ?? [])),
+    [bundle, review],
+  );
+
+  useEffect(() => {
+    let cancelled = false;
+
+    async function loadReview() {
+      setLoading(true);
+      onError(null);
+      try {
+        const nextReview = await api.getReview(project.project_id, projectAccess(project, actor));
+        if (cancelled) return;
+        applyRoomNameSnapshot(nextReview);
+
+        const bundleUrl = nextReview.artifacts.review_bundle_url;
+        if (!bundleUrl) return;
+        const response = await fetch(assetUrl(bundleUrl));
+        if (!response.ok) throw new Error("Could not load review matrix.");
+        const nextBundle = (await response.json()) as ReviewBundle;
+        if (!cancelled) setBundle(nextBundle);
+      } catch (exc) {
+        if (!cancelled) onError(messageFrom(exc, "Room names are not ready yet."));
+      } finally {
+        if (!cancelled) setLoading(false);
+      }
+    }
+
+    void loadReview();
+    return () => {
+      cancelled = true;
+    };
+  }, [actor, project.project_id, onError]);
+
+  useEffect(() => {
+    if (!review || loading) return;
+
+    const draftKey = roomNamesDraftKey(drafts);
+    if (draftKey === lastSavedDraftRef.current) return;
+
+    const requestSeq = autosaveSeqRef.current + 1;
+    autosaveSeqRef.current = requestSeq;
+    setSaveState("saving");
+
+    const handle = window.setTimeout(() => {
+      api
+        .saveReviewMarkers(
+          project.project_id,
+          {
+            room_names_json: roomNamesPayload(candidates, drafts),
+            current_step: "room-naming",
+          },
+          projectAccess(project, actor),
+        )
+        .then((saved) => {
+          if (autosaveSeqRef.current !== requestSeq) return;
+          applyRoomNameSnapshot(saved);
+          setSaveState("saved");
+          onError(null);
+        })
+        .catch((exc) => {
+          if (autosaveSeqRef.current !== requestSeq) return;
+          setSaveState("error");
+          onError(messageFrom(exc, "Could not save room names."));
+        });
+    }, 550);
+
+    return () => window.clearTimeout(handle);
+  }, [actor, candidates, drafts, loading, onError, project.project_id, review]);
+
+  function applyRoomNameSnapshot(nextReview: Review) {
+    const nextDrafts = roomDraftsFromReview(nextReview);
+    lastSavedDraftRef.current = roomNamesDraftKey(nextDrafts);
+    setReview(nextReview);
+    setDrafts(nextDrafts);
+    setSelectedRoomKey((current) => current ?? nextDrafts[0]?.room_key ?? null);
+  }
+
+  function updateDraft(roomKey: string, name: string) {
+    setDrafts((current) =>
+      current.map((draft) => (draft.room_key === roomKey ? { ...draft, name } : draft)),
+    );
+  }
+
+  async function saveRoomNamesNow(nextCurrentStep: JourneyStep = "room-naming"): Promise<Review | null> {
+    if (!review) {
+      onError("Room names are not ready yet.");
+      return null;
+    }
+
+    const requestSeq = autosaveSeqRef.current + 1;
+    autosaveSeqRef.current = requestSeq;
+    setBusy(true);
+    setSaveState("saving");
+    onError(null);
+
+    try {
+      const saved = await api.saveReviewMarkers(
+        project.project_id,
+        {
+          room_names_json: roomNamesPayload(candidates, drafts),
+          current_step: nextCurrentStep,
+        },
+        projectAccess(project, actor),
+      );
+      if (autosaveSeqRef.current === requestSeq) {
+        applyRoomNameSnapshot(saved);
+        setSaveState("saved");
+      }
+      return saved;
+    } catch (exc) {
+      setSaveState("error");
+      onError(messageFrom(exc, "Could not save room names."));
+      return null;
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function continueToMainEntry() {
+    if (!roomNameValidation.canContinue) return;
+
+    const saved = await saveRoomNamesNow("main-entry");
+    if (!saved) return;
+
+    const savedDrafts = roomDraftsFromReview(saved);
+    const savedValidation = validateRoomNameDrafts(savedDrafts, saved.room_candidates);
+    if (!savedValidation.canContinue || roomNameBlockingErrors(saved).length > 0) return;
+
+    void api.trackEvent("web_room_names_saved", { project_id: project.project_id });
+    onContinue();
+  }
+
+  const requiredCount = roomNameValidation.requiredCount;
+  const namedRequiredCount = roomNameValidation.namedRequiredCount;
+  const roomNameBlockers = review ? roomNameBlockingErrors(review) : [];
+  const highlightedRoom = selectedCandidate
+    ? { source: selectedCandidate.source, rawId: selectedCandidate.raw_id }
+    : null;
+
+  return (
+    <div className={styles.reviewLayout}>
+      <div className={styles.reviewHeader}>
+        <div>
+          <span className={styles.stepBadge}>Room names</span>
+          <h2>Name each required room.</h2>
+          <p className={styles.muted}>
+            Keep labels short and unique so the proposal can refer to each protected room clearly.
+          </p>
+        </div>
+        <div className={roomNameValidation.canContinue ? styles.reviewStatusGood : styles.reviewStatusNeedsWork}>
+          <strong>{roomNameValidation.canContinue ? "Names ready" : "Names needed"}</strong>
+          <span>
+            {requiredCount
+              ? `${namedRequiredCount} of ${requiredCount} required rooms named`
+              : loading
+                ? "Loading areas"
+                : "No required areas detected"}
+          </span>
+        </div>
+      </div>
+
+      <div className={styles.roomNamingWorkspace}>
+        <section className={styles.reviewVisualCard}>
+          <div className={styles.reviewVisualHeader}>
+            <span>Areas</span>
+            <small>
+              {selectedCandidate
+                ? `${roomCandidateLabel(selectedCandidate, candidates)} selected`
+                : "Focus a room name to highlight it"}
+            </small>
+          </div>
+          <MatrixViewport
+            struct={effectiveStruct}
+            rooms={bundle?.rooms ?? null}
+            roomsInferred={bundle?.rooms_inferred ?? null}
+            highlightedRoom={highlightedRoom}
+            showRoomLayers={false}
+            ariaLabel="Room naming floorplan"
+            emptyLabel={loading ? "Loading areas..." : "Area matrix unavailable."}
+          />
+        </section>
+
+        <aside className={styles.reviewTools}>
+          <div>
+            <h3>Required room names</h3>
+            <p className={styles.muted}>
+              Use real room names. Examples stay as placeholders and are never saved automatically.
+            </p>
+          </div>
+
+          {loading ? (
+            <Loading label="Loading room names" />
+          ) : candidates.length ? (
+            <div className={styles.roomNameList}>
+              {candidates.map((candidate, index) => {
+                const draft = drafts.find((item) => item.room_key === candidate.room_key);
+                const errors = fieldErrors[candidate.room_key] ?? [];
+                const errorId = `${candidate.room_key}-name-error`;
+                const label = roomCandidateLabel(candidate, candidates);
+
+                return (
+                  <div
+                    className={styles.roomNameRow}
+                    data-selected={candidate.room_key === selectedCandidate?.room_key}
+                    key={candidate.room_key}
+                  >
+                    <label className={styles.roomNameField}>
+                      <span>
+                        {label}
+                        <small>{candidate.required ? "Required" : "Optional"}</small>
+                      </span>
+                      <TextInput
+                        aria-describedby={errors.length ? errorId : undefined}
+                        aria-invalid={errors.length ? true : undefined}
+                        aria-label={`${label} room name`}
+                        autoComplete="off"
+                        placeholder={roomNamePlaceholder(index)}
+                        value={draft?.name ?? ""}
+                        onChange={(event) => updateDraft(candidate.room_key, event.currentTarget.value)}
+                        onFocus={() => setSelectedRoomKey(candidate.room_key)}
+                      />
+                    </label>
+                    {errors.length ? (
+                      <p className={styles.fieldError} id={errorId}>
+                        {errors.join(" ")}
+                      </p>
+                    ) : null}
+                  </div>
+                );
+              })}
+            </div>
+          ) : (
+            <Alert tone="success">No required rooms were detected for this plan.</Alert>
+          )}
+
+          <RoomNameProblemList review={review} blockingErrors={roomNameBlockers} />
+
+          <div className={styles.correctionSummary}>
+            <strong>{namedRequiredCount}</strong>
+            <span>{requiredCount === 1 ? "required room named" : "required rooms named"}</span>
+            <small className={styles.reviewSaveState} data-state={saveState}>
+              {roomNameSaveStateLabel(saveState)}
+            </small>
+          </div>
+
+          <div className={styles.actions}>
+            <Button
+              type="button"
+              onClick={() => void continueToMainEntry()}
+              disabled={busy || loading || !review || !roomNameValidation.canContinue}
+            >
+              {busy ? "Saving..." : project.entry_context === "assisted_sales" ? "Confirm completed names" : "Continue to main door"}
+            </Button>
+          </div>
+        </aside>
+      </div>
+    </div>
+  );
+}
+
 function ReviewStep({
+  actor,
   project,
   stage,
   onStep,
@@ -457,41 +943,117 @@ function ReviewStep({
   const [paintTool, setPaintTool] = useState<PaintTool>("cell");
   const [paintValue, setPaintValue] = useState(1);
   const [patches, setPatches] = useState<ReviewPatch[]>([]);
+  const [drawnStruct, setDrawnStruct] = useState<number[][] | null>(null);
+  const [drawSubStep, setDrawSubStep] = useState<DrawSubStep>(0);
+  const [scaleInfo, setScaleInfo] = useState<DrawnFloorplanGridResponse | null>(null);
   const [markers, setMarkers] = useState<ReviewMarkers>({ mainEntry: null, electricBoard: null });
   const [showEditor, setShowEditor] = useState(false);
   const [busy, setBusy] = useState(false);
   const [saveState, setSaveState] = useState<ReviewSaveState>("idle");
+  const [plannerRun, setPlannerRun] = useState<PlannerRun | PlannerRunSummary | null>(project.latest_planner_run);
   const lastSavedDraftRef = useRef<string | null>(null);
   const autosaveSeqRef = useRef(0);
+  const isDrawn = isDrawnProject(project, review);
   const sourcePlanArtifact = artifactFor(project, "upload_preview") ?? artifactFor(project, "upload");
   const sourcePlanUrl = sourcePlanArtifact?.url ?? project.active_upload?.preview_url ?? null;
   const sourcePlanMime =
     sourcePlanArtifact?.mime_type ?? (project.active_upload?.preview_url ? "image/png" : null);
-  const effectiveStruct = useMemo(() => applyPatchesToStruct(bundle?.struct ?? null, patches), [bundle, patches]);
+  const effectiveStruct = useMemo(() => {
+    if (isDrawn) return drawnStruct ?? bundle?.struct ?? null;
+    return applyPatchesToStruct(bundle?.struct ?? null, patches);
+  }, [bundle, drawnStruct, isDrawn, patches]);
   const validationCells = useMemo(() => validationCellsFromReview(review), [review]);
-  const hasBlockingErrors = Boolean(review?.validation.blocking_errors.length);
-  const readyToContinue = Boolean(review?.validation.approval_allowed);
+  const visibleBlockingErrors = visibleReviewBlockingErrors(review, stage);
+  const hasBlockingErrors = visibleBlockingErrors.length > 0;
+  const readyToContinue =
+    stage === "plan-validation"
+      ? Boolean(review && !hasBlockingErrors)
+      : Boolean(review?.validation.approval_allowed);
   const matrixMode: ReviewMode =
-    stage === "plan-validation" ? (showEditor ? mode : "view") : mode;
+    stage === "plan-validation" ? (isDrawn || showEditor ? mode : "view") : mode;
+  const waitingForPlanner =
+    stage === "plan-validation" && plannerRun !== null && plannerRunIsActive(plannerRun);
+  const plannerRunFailed =
+    stage === "plan-validation" && plannerRun !== null && plannerRunIsFailed(plannerRun);
+  const canLoadReview =
+    stage !== "plan-validation" || plannerRun === null || plannerRunIsSucceeded(plannerRun);
 
   useEffect(() => {
     if (stage === "main-entry") {
       setMode("main_entry");
       return;
     }
-    if (stage === "electric-board") {
+    if (stage === "alarm-panel-location") {
       setMode("electric_board");
       return;
     }
-    setMode(showEditor ? "paint" : "view");
-  }, [stage, showEditor]);
+    setMode(isDrawn || showEditor ? "paint" : "view");
+  }, [isDrawn, stage, showEditor]);
 
   useEffect(() => {
+    if (!isDrawn || stage !== "plan-validation") return;
+    if (drawSubStep === 0) {
+      setPaintTool("area");
+      setPaintValue(ROOM_PAINT_VALUE);
+      return;
+    }
+    if (drawSubStep === 1) {
+      setPaintTool("line");
+      setPaintValue(1);
+      return;
+    }
+    setPaintTool("cell");
+    setPaintValue(3);
+  }, [drawSubStep, isDrawn, stage]);
+
+  useEffect(() => {
+    setPlannerRun(project.latest_planner_run);
+  }, [project.latest_planner_run]);
+
+  useEffect(() => {
+    if (stage !== "plan-validation" || !plannerRun || !plannerRunIsActive(plannerRun)) return;
+
+    const plannerRunId = plannerRun.planner_run_id;
+    let cancelled = false;
+    let pollHandle: number | null = null;
+
+    async function pollPlannerRun() {
+      try {
+        const nextRun = await api.getPlannerRun(plannerRunId, projectAccess(project, actor));
+        if (cancelled) return;
+        setPlannerRun(nextRun);
+        if (plannerRunIsSucceeded(nextRun)) {
+          onError(null);
+          await onRefresh({ step: "plan-validation" });
+          return;
+        }
+        if (plannerRunIsFailed(nextRun)) {
+          onError(nextRun.error_message ?? "Floorplan analysis failed.");
+          return;
+        }
+        pollHandle = window.setTimeout(pollPlannerRun, PLANNER_RUN_POLL_INTERVAL_MS);
+      } catch (exc) {
+        if (cancelled) return;
+        onError(messageFrom(exc, "Could not check floorplan analysis status."));
+        pollHandle = window.setTimeout(pollPlannerRun, PLANNER_RUN_POLL_INTERVAL_MS);
+      }
+    }
+
+    void pollPlannerRun();
+    return () => {
+      cancelled = true;
+      if (pollHandle !== null) window.clearTimeout(pollHandle);
+    };
+  }, [actor, plannerRun?.planner_run_id, plannerRun?.status, project.project_id, stage, onError, onRefresh]);
+
+  useEffect(() => {
+    if (!canLoadReview) return;
+
     let cancelled = false;
 
     async function loadReview() {
       try {
-        const nextReview = await api.getReview(project.project_id);
+        const nextReview = await api.getReview(project.project_id, projectAccess(project, actor), stage);
         if (cancelled) return;
         applyReviewSnapshot(nextReview);
 
@@ -500,7 +1062,14 @@ function ReviewStep({
         const response = await fetch(assetUrl(bundleUrl));
         if (!response.ok) throw new Error("Could not load review matrix.");
         const nextBundle = (await response.json()) as ReviewBundle;
-        if (!cancelled) setBundle(nextBundle);
+        if (!cancelled) {
+          setBundle(nextBundle);
+          if (isDrawnProject(project, nextReview)) {
+            setDrawnStruct(nextBundle.struct.map((row) => [...row]));
+            setPatches([]);
+            lastSavedDraftRef.current = drawnStructKey(nextBundle.struct);
+          }
+        }
       } catch (exc) {
         if (!cancelled) onError(messageFrom(exc, "Review is not ready yet."));
       }
@@ -510,25 +1079,69 @@ function ReviewStep({
     return () => {
       cancelled = true;
     };
-  }, [project.project_id, onError]);
+  }, [actor, canLoadReview, project, onError, stage]);
 
   useEffect(() => {
     if (!review || !bundle) return;
-
-    const draftKey = reviewDraftKey(markers, patches);
-    if (draftKey === lastSavedDraftRef.current) return;
 
     const requestSeq = autosaveSeqRef.current + 1;
     autosaveSeqRef.current = requestSeq;
     setSaveState("saving");
 
     const handle = window.setTimeout(() => {
+      if (isDrawn) {
+        if (!drawnStruct?.length) return;
+        const draftKey = drawnStructKey(drawnStruct);
+        if (draftKey === lastSavedDraftRef.current) {
+          setSaveState("saved");
+          return;
+        }
+        api
+          .saveDrawnFloorplanGrid(project.project_id, drawnStruct, projectAccess(project, actor))
+          .then(async (saved) => {
+            if (autosaveSeqRef.current !== requestSeq) return;
+            setScaleInfo(saved);
+            const nextReview = await api.getReview(project.project_id, projectAccess(project, actor), stage);
+            applyReviewSnapshot(nextReview);
+            const bundleUrl = nextReview.artifacts.review_bundle_url;
+            if (bundleUrl) {
+              const response = await fetch(assetUrl(bundleUrl));
+              if (response.ok) {
+                const nextBundle = (await response.json()) as ReviewBundle;
+                setBundle(nextBundle);
+                setDrawnStruct(nextBundle.struct.map((row) => [...row]));
+                lastSavedDraftRef.current = drawnStructKey(nextBundle.struct);
+              }
+            } else {
+              lastSavedDraftRef.current = draftKey;
+            }
+            setSaveState("saved");
+            onError(null);
+          })
+          .catch((exc) => {
+            if (autosaveSeqRef.current !== requestSeq) return;
+            setSaveState("error");
+            onError(messageFrom(exc, "Could not save the drawn floorplan."));
+          });
+        return;
+      }
+
+      const draftKey = reviewDraftKey(markers, patches);
+      if (draftKey === lastSavedDraftRef.current) {
+        setSaveState("saved");
+        return;
+      }
       api
-        .saveReviewMarkers(project.project_id, {
-          main_entry_json: markers.mainEntry,
-          electric_board_json: markers.electricBoard,
-          struct_patch_json: patches,
-        })
+        .saveReviewMarkers(
+          project.project_id,
+          {
+            main_entry_json: markers.mainEntry,
+            electric_board_json: markers.electricBoard,
+            current_step: currentStepForReviewStage(stage),
+            struct_patch_json: patches,
+          },
+          projectAccess(project, actor),
+        )
         .then((saved) => {
           if (autosaveSeqRef.current !== requestSeq) return;
           applyReviewSnapshot(saved);
@@ -543,26 +1156,27 @@ function ReviewStep({
     }, 550);
 
     return () => window.clearTimeout(handle);
-  }, [project.project_id, review, bundle, markers, patches, onError]);
+  }, [actor, bundle, drawnStruct, isDrawn, markers, onError, patches, project.project_id, review, stage]);
 
   function applyReviewSnapshot(nextReview: Review) {
     const nextPatches = normalizePatches(nextReview.struct_patch_json);
+    const alarmPanelLocation = nextReview.alarm_panel_location_json ?? nextReview.electric_board_json;
     lastSavedDraftRef.current = reviewDraftKey(
       {
         mainEntry: nextReview.main_entry_json,
-        electricBoard: nextReview.electric_board_json,
+        electricBoard: alarmPanelLocation,
       },
       nextPatches,
     );
     setReview(nextReview);
     setMarkers({
       mainEntry: nextReview.main_entry_json,
-      electricBoard: nextReview.electric_board_json,
+      electricBoard: alarmPanelLocation,
     });
     setPatches(nextPatches);
   }
 
-  async function saveDraft(): Promise<Review | null> {
+  async function saveDraft(nextCurrentStep: JourneyStep = currentStepForReviewStage(stage)): Promise<Review | null> {
     if (!review) {
       onError("Review is not ready yet.");
       return null;
@@ -573,11 +1187,16 @@ function ReviewStep({
     setSaveState("saving");
     onError(null);
     try {
-      const saved = await api.saveReviewMarkers(project.project_id, {
-        main_entry_json: markers.mainEntry,
-        electric_board_json: markers.electricBoard,
-        struct_patch_json: patches,
-      });
+      const saved = await api.saveReviewMarkers(
+        project.project_id,
+        {
+          main_entry_json: markers.mainEntry,
+          electric_board_json: markers.electricBoard,
+          current_step: nextCurrentStep,
+          struct_patch_json: patches,
+        },
+        projectAccess(project, actor),
+      );
       if (autosaveSeqRef.current === requestSeq) {
         applyReviewSnapshot(saved);
         setSaveState("saved");
@@ -603,7 +1222,7 @@ function ReviewStep({
     setBusy(true);
     onError(null);
     try {
-      await api.approveReview(project.project_id);
+      await api.approveReview(project.project_id, projectAccess(project, actor));
       void api.trackEvent("web_review_approved", { project_id: project.project_id });
       await onRefresh();
     } catch (exc) {
@@ -622,19 +1241,34 @@ function ReviewStep({
   }
 
   function paintCells(cells: MatrixCell[], value: number) {
+    const ops = value === ROOM_PAINT_VALUE ? roomCellOps(cells) : cells.map(([r, c]) => ({ r, c, v: value }));
+
+    if (isDrawn) {
+      setDrawnStruct((current) => {
+        const baseStruct = current ?? bundle?.struct;
+        if (!baseStruct?.length) return current;
+        const next = baseStruct.map((row) => [...row]);
+        for (const { r, c, v } of ops) {
+          if (next[r]?.[c] !== undefined) next[r][c] = v;
+        }
+        return next;
+      });
+      return;
+    }
+
     const baseStruct = bundle?.struct;
     if (!baseStruct?.length) return;
 
     setPatches((current) => {
       const byCell = new Map(current.map((patch) => [cellKey(patch.r, patch.c), patch]));
-      for (const [row, col] of cells) {
-        const originalValue = baseStruct[row]?.[col];
+      for (const { r, c, v } of ops) {
+        const originalValue = baseStruct[r]?.[c];
         if (originalValue === undefined) continue;
-        const key = cellKey(row, col);
-        if (originalValue === value) {
+        const key = cellKey(r, c);
+        if (originalValue === v) {
           byCell.delete(key);
         } else {
-          byCell.set(key, { r: row, c: col, v: value });
+          byCell.set(key, { r, c, v });
         }
       }
       return Array.from(byCell.values()).sort((left, right) => left.r - right.r || left.c - right.c);
@@ -645,18 +1279,40 @@ function ReviewStep({
     setPatches([]);
   }
 
-  async function continueToMainEntry() {
-    const saved = await saveDraft();
-    if (saved) onStep("main-entry");
+  async function continueToRoomNaming() {
+    const saved = await saveDraft("room-naming");
+    if (saved) onStep("room-naming");
   }
 
-  async function continueToElectricBoard() {
-    const saved = await saveDraft();
-    if (saved) onStep("electric-board");
+  async function continueToAlarmPanel() {
+    const saved = await saveDraft("alarm-panel-location");
+    if (saved) onStep("alarm-panel-location");
   }
+
+  const interiorCellCount = countStructCells(effectiveStruct, 4);
+  const drawStepReady =
+    drawSubStep === 0
+      ? interiorCellCount > 0
+      : drawSubStep === 2
+        ? hasExteriorAdjacentDoor(effectiveStruct)
+        : true;
 
   const stageCopy =
-    stage === "plan-validation"
+    stage === "plan-validation" && isDrawn
+      ? {
+          badge: "Draw your home",
+          heading: "Paint your floorplan on the grid",
+          body:
+            "Start with room areas, add internal walls if needed, then place doors and windows at real proportions.",
+          status: scaleInfo
+            ? `Estimated size ~ ${scaleInfo.estimated_width_m} m x ${scaleInfo.estimated_height_m} m`
+            : interiorCellCount > 0
+              ? "Drawing in progress"
+              : "Canvas ready",
+          matrixTitle: "Your floorplan",
+          matrixHelp: drawSubStepCopy(drawSubStep, paintTool),
+        }
+      : stage === "plan-validation"
       ? {
           badge: "Plan check",
           heading: "Check that the detected plan matches your home.",
@@ -678,15 +1334,24 @@ function ReviewStep({
           }
         : {
             badge: "Panel",
-            heading: "Mark where the electrical board is.",
+            heading: "Mark where the alarm panel goes.",
             body:
-              "If you are not sure, choose the most logical point to install the alarm panel.",
+              "Choose the most logical interior point to install the alarm panel.",
             status: markers.electricBoard
-              ? `Electrical board marked: ${formatCell(markers.electricBoard)}`
-              : "Electrical board not marked yet",
-            matrixTitle: "Electrical board",
+              ? `Alarm panel marked: ${formatCell(markers.electricBoard)}`
+              : "Alarm panel not marked yet",
+            matrixTitle: "Alarm panel",
             matrixHelp: "Click inside the area where the alarm panel should be installed.",
           };
+
+  if (waitingForPlanner || plannerRunFailed) {
+    return (
+      <PlannerRunStatusPanel
+        failed={plannerRunFailed}
+        plannerRun={plannerRun}
+      />
+    );
+  }
 
   return (
     <div className={styles.reviewLayout}>
@@ -719,6 +1384,7 @@ function ReviewStep({
               paintValue={paintValue}
               mainEntry={markers.mainEntry}
               electricBoard={markers.electricBoard}
+              showRoomLayers={stage === "plan-validation"}
               ariaLabel="Detected floorplan"
               emptyLabel="Loading the detected floorplan..."
               onPick={updateMarker}
@@ -726,38 +1392,78 @@ function ReviewStep({
             />
           </section>
 
-          <section className={styles.reviewVisualCard}>
-            <div className={styles.reviewVisualHeader}>
-              <span>Original floorplan</span>
-              <small>Same scale area for easy comparison</small>
-            </div>
-            <FloorplanReference imageUrl={sourcePlanUrl} mimeType={sourcePlanMime} />
-          </section>
+          {!isDrawn && stage === "plan-validation" ? (
+            <section className={styles.reviewVisualCard}>
+              <div className={styles.reviewVisualHeader}>
+                <span>Original floorplan</span>
+                <small>Same scale area for easy comparison</small>
+              </div>
+              <FloorplanReference imageUrl={sourcePlanUrl} mimeType={sourcePlanMime} />
+            </section>
+          ) : null}
         </div>
 
         <aside className={styles.reviewTools}>
           {stage === "plan-validation" ? (
             <>
               <div>
-                <h3>Does the detected plan match your home?</h3>
+                <h3>{isDrawn ? "Draw your home step by step" : "Does the detected plan match your home?"}</h3>
                 <p className={styles.muted}>
-                  If something does not match, turn on adjustments and mark what should be a wall, window, door,
-                  inside area, or outside area.
+                  {isDrawn
+                    ? drawSubStepDescription(drawSubStep)
+                    : "If something does not match, turn on adjustments and mark what should be a wall, window, door, inside area, or outside area."}
                 </p>
               </div>
+              {isDrawn ? (
+                <div className={styles.toolSection} aria-live="polite">
+                  <span className={styles.toolLabel}>Step {drawSubStep + 1} of 3</span>
+                  <div className={styles.segmented}>
+                    {(["Rooms", "Walls", "Doors"] as const).map((label, index) => (
+                      <button
+                        className={drawSubStep === index ? styles.segmentedActive : ""}
+                        key={label}
+                        type="button"
+                        aria-pressed={drawSubStep === index}
+                        onClick={() => setDrawSubStep(index as DrawSubStep)}
+                      >
+                        {label}
+                      </button>
+                    ))}
+                  </div>
+                  {!drawStepReady ? (
+                    <small className={styles.muted}>{drawSubStepGateMessage(drawSubStep)}</small>
+                  ) : null}
+                </div>
+              ) : null}
               <div className={styles.actions}>
-                <Button type="button" onClick={() => void continueToMainEntry()} disabled={busy || !review}>
-                  {busy ? "Saving..." : "Confirm plan and continue"}
-                </Button>
-                <Button
-                  type="button"
-                  variant="quiet"
-                  onClick={() => setShowEditor((current) => !current)}
-                >
-                  {showEditor ? "Hide adjustments" : "Adjust detected plan"}
-                </Button>
+                {isDrawn && drawSubStep < 2 ? (
+                  <Button
+                    type="button"
+                    onClick={() => setDrawSubStep((current) => (current + 1) as DrawSubStep)}
+                    disabled={!drawStepReady}
+                  >
+                    Next step
+                  </Button>
+                ) : (
+                  <Button
+                    type="button"
+                    onClick={() => void continueToRoomNaming()}
+                    disabled={busy || !review || (isDrawn && !drawStepReady)}
+                  >
+                    {busy ? "Saving..." : "Confirm plan and continue"}
+                  </Button>
+                )}
+                {!isDrawn ? (
+                  <Button
+                    type="button"
+                    variant="quiet"
+                    onClick={() => setShowEditor((current) => !current)}
+                  >
+                    {showEditor ? "Hide adjustments" : "Adjust detected plan"}
+                  </Button>
+                ) : null}
               </div>
-              {showEditor ? (
+              {isDrawn || showEditor ? (
                 <>
                   <div className={styles.toolSection}>
                     <span className={styles.toolLabel}>Adjustment size</span>
@@ -806,6 +1512,7 @@ function ReviewStep({
                           onClick={() => {
                             setMode("paint");
                             setPaintValue(cellType.value);
+                            if (cellType.value === ROOM_PAINT_VALUE) setPaintTool("area");
                           }}
                         >
                           <i />
@@ -817,16 +1524,25 @@ function ReviewStep({
                 </>
               ) : null}
               <div className={styles.correctionSummary}>
-                <strong>{patches.length}</strong>
-                <span>{patches.length === 1 ? "adjustment made" : "adjustments made"}</span>
+                {isDrawn ? (
+                  <>
+                    <strong>{interiorCellCount}</strong>
+                    <span>{interiorCellCount === 1 ? "interior cell painted" : "interior cells painted"}</span>
+                  </>
+                ) : (
+                  <>
+                    <strong>{patches.length}</strong>
+                    <span>{patches.length === 1 ? "adjustment made" : "adjustments made"}</span>
+                    <button type="button" onClick={clearCorrections} disabled={!patches.length}>
+                      Clear adjustments
+                    </button>
+                  </>
+                )}
                 <small className={styles.reviewSaveState} data-state={saveState}>
                   {reviewSaveStateLabel(saveState)}
                 </small>
-                <button type="button" onClick={clearCorrections} disabled={!patches.length}>
-                  Clear adjustments
-                </button>
               </div>
-              <ReviewProblemList review={review} />
+              <ReviewProblemList review={review} hideRoomNameValidation hideMarkerValidation />
             </>
           ) : stage === "main-entry" ? (
             <>
@@ -843,7 +1559,7 @@ function ReviewStep({
                 </li>
               </ul>
               <div className={styles.actions}>
-                <Button type="button" onClick={() => void continueToElectricBoard()} disabled={busy || !markers.mainEntry}>
+                <Button type="button" onClick={() => void continueToAlarmPanel()} disabled={busy || !markers.mainEntry}>
                   {busy ? "Saving..." : "Confirm main door and continue"}
                 </Button>
               </div>
@@ -851,20 +1567,20 @@ function ReviewStep({
           ) : (
             <>
               <div>
-                <h3>Electrical board</h3>
+                <h3>Alarm panel</h3>
                 <p className={styles.muted}>
-                  Mark the electrical board or the most logical point to install the alarm panel.
+                  Mark the most logical point to install the alarm panel.
                 </p>
               </div>
               <ul className={styles.markerList}>
                 <li>
                   <span className={styles.markerDot} data-kind="board" />
-                  Electrical board: {formatCell(markers.electricBoard)}
+                  Alarm panel: {formatCell(markers.electricBoard)}
                 </li>
               </ul>
               <div className={styles.actions}>
                 <Button type="button" onClick={approve} disabled={busy || !markers.electricBoard || !review}>
-                  {busy ? "Generating..." : "Confirm board and view diagnosis"}
+                  {busy ? "Generating..." : "Confirm panel and view diagnosis"}
                 </Button>
               </div>
             </>
@@ -879,7 +1595,50 @@ function ReviewStep({
   );
 }
 
+function PlannerRunStatusPanel({
+  failed,
+  plannerRun,
+}: {
+  failed: boolean;
+  plannerRun: PlannerRun | PlannerRunSummary | null;
+}) {
+  const progress = plannerRunProgressPercent(plannerRun);
+  const phase = plannerRun?.phase ?? plannerRun?.status ?? "processing";
+
+  return (
+    <div className={styles.reviewLayout}>
+      <div className={styles.reviewHeader}>
+        <div>
+          <span className={styles.stepBadge}>Plan check</span>
+          <h2>{failed ? "Floorplan analysis failed." : "Analyzing floorplan."}</h2>
+          <p className={styles.muted}>
+            {failed
+              ? plannerRun?.error_message ?? "The planner could not finish this floorplan."
+              : "We are converting the upload into a reviewable floorplan matrix."}
+          </p>
+        </div>
+        <div className={failed ? styles.reviewStatusNeedsWork : styles.reviewStatusGood}>
+          <strong>{failed ? "Analysis stopped" : "Analysis running"}</strong>
+          <span>{formatPlannerPhase(phase)}</span>
+        </div>
+      </div>
+      <section className={styles.reviewVisualCard}>
+        {failed ? (
+          <Alert tone="danger">{plannerRun?.error_message ?? "Floorplan analysis failed."}</Alert>
+        ) : (
+          <div className={styles.matrixEmpty}>
+            <Loading label="Analyzing floorplan" />
+            <progress aria-label="Planner run progress" max={100} value={progress} />
+            <span>{progress}% complete</span>
+          </div>
+        )}
+      </section>
+    </div>
+  );
+}
+
 function RiskStep({
+  actor,
   project,
   onError,
   onContinue,
@@ -894,7 +1653,7 @@ function RiskStep({
       setBusy(true);
       onError(null);
       try {
-        const nextRisk = await api.generateRisk(project.project_id, { regenerate: true });
+        const nextRisk = await api.generateRisk(project.project_id, { regenerate: true }, projectAccess(project, actor));
         if (cancelled) return;
         setRisk(nextRisk);
         void api.trackEvent("web_risk_generated", { project_id: project.project_id });
@@ -945,7 +1704,7 @@ function RiskStep({
             <span><i data-risk="high" /> Highest exposure</span>
             <span><i data-risk="medium" /> Medium exposure</span>
             <span><span className={styles.markerDot} data-kind="main" /> Main entrance</span>
-            <span><span className={styles.markerDot} data-kind="board" /> Electrical board</span>
+            <span><span className={styles.markerDot} data-kind="board" /> Alarm panel</span>
           </div>
           <div className={styles.actions}>
             <Button type="button" onClick={onContinue} disabled={!risk}>
@@ -958,7 +1717,7 @@ function RiskStep({
   );
 }
 
-function ProposalStep({ project, onError, onRefresh }: StepProps) {
+function ProposalStep({ actor, project, onError, onRefresh }: StepProps) {
   const [proposals, setProposals] = useState<Proposal[]>([]);
   const [bundle, setBundle] = useState<ReviewBundle | null>(null);
   const [approvedPatches, setApprovedPatches] = useState<ReviewPatch[]>([]);
@@ -990,7 +1749,7 @@ function ProposalStep({ project, onError, onRefresh }: StepProps) {
       setBusy(true);
       onError(null);
       try {
-        const generated = await api.generateProposals(project.project_id);
+        const generated = await api.generateProposals(project.project_id, projectAccess(project, actor));
         if (!cancelled) applyProposals(generated.proposals);
       } catch (exc) {
         if (!cancelled) onError(messageFrom(exc, "Could not load proposals."));
@@ -1075,7 +1834,7 @@ function ProposalStep({ project, onError, onRefresh }: StepProps) {
     onError(null);
     setSelecting(true);
     try {
-      await api.selectProposal(project.project_id, proposal.proposal_id);
+      await api.selectProposal(project.project_id, proposal.proposal_id, projectAccess(project, actor));
       void api.trackEvent("web_proposal_selected", {
         project_id: project.project_id,
         security_level: proposal.security_level,
@@ -1111,6 +1870,7 @@ function ProposalStep({ project, onError, onRefresh }: StepProps) {
                 devices={viewportDevices}
                 activeDeviceKey={highlightedDeviceKey}
                 mode="view"
+                showRoomLayers={false}
                 ariaLabel={`${previewProposal?.label ?? "Protection"} device placement matrix`}
                 emptyLabel="Loading the approved floorplan matrix..."
                 onDeviceSelect={(key) => setHighlightedDeviceKey((current) => (current === key ? null : key))}
@@ -1222,6 +1982,7 @@ function ProposalStep({ project, onError, onRefresh }: StepProps) {
 }
 
 function PriceStep({
+  actor,
   project,
   snapshot,
   onSnapshot,
@@ -1243,7 +2004,7 @@ function PriceStep({
   useEffect(() => {
     if (!project.selected_proposal_id) return;
     api
-      .listProposals(project.project_id)
+      .listProposals(project.project_id, projectAccess(project, actor))
       .then((response) => {
         setSelectedProposal(
           response.proposals.find((proposal) => proposal.proposal_id === project.selected_proposal_id) ?? null,
@@ -1329,7 +2090,11 @@ function PriceStep({
       setBusy(true);
       onError(null);
       try {
-        const nextSnapshot = await api.createKitPriceSnapshot(project.project_id, project.selected_proposal_id);
+        const nextSnapshot = await api.createKitPriceSnapshot(
+          project.project_id,
+          project.selected_proposal_id,
+          projectAccess(project, actor),
+        );
         if (cancelled) return;
         onSnapshot(nextSnapshot);
         void api.trackEvent("web_price_snapshot_viewed", { project_id: project.project_id });
@@ -1366,6 +2131,8 @@ function PriceStep({
                 roomsInferred={bundle?.rooms_inferred ?? null}
                 devices={viewportDevices}
                 mode="view"
+                showRoomLayers={false}
+                showDeviceToggle={false}
                 ariaLabel={`${selectedProposal.label} device placement matrix`}
                 emptyLabel="Loading the approved floorplan matrix..."
               />
@@ -1419,12 +2186,52 @@ function PriceStep({
 }
 
 function CheckoutStep({
+  actor,
   project,
   snapshot,
   onError,
   onComplete,
 }: StepProps & { snapshot: KitPriceSnapshot | null; onComplete: () => void }) {
   const [busy, setBusy] = useState(false);
+  const [salesCheckout, setSalesCheckout] = useState<SalesCheckoutLink | null>(null);
+  const [copyState, setCopyState] = useState<"idle" | "copied">("idle");
+
+  async function createSellerCheckoutLink() {
+    if (!snapshot) {
+      onError("Create a valid price before checkout.");
+      return;
+    }
+    if (!actor) {
+      onError("Seller access is required to create a checkout link.");
+      return;
+    }
+
+    setBusy(true);
+    onError(null);
+    try {
+      const response = await api.createSalesCheckoutLink(actor, project.project_id, snapshot.kit_price_snapshot_id);
+      setSalesCheckout(response);
+      setCopyState("idle");
+      void api.trackEvent("web_sales_checkout_link_created", { project_id: project.project_id });
+    } catch (exc) {
+      onError(messageFrom(exc, "Could not create checkout link."));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function copySalesCheckoutLink() {
+    if (!salesCheckout) return;
+
+    try {
+      await navigator.clipboard.writeText(salesCheckout.checkout.checkout_url);
+      setCopyState("copied");
+      onError(null);
+    } catch (exc) {
+      setCopyState("idle");
+      onError(messageFrom(exc, "Could not copy checkout link."));
+    }
+  }
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -1436,19 +2243,24 @@ function CheckoutStep({
     onError(null);
     const form = new FormData(event.currentTarget);
     try {
-      const checkout = await api.createCheckoutSession(project.project_id, snapshot.kit_price_snapshot_id, {
-        customer: {
-          full_name: String(form.get("full_name") ?? ""),
-          email: String(form.get("email") ?? ""),
-          phone: String(form.get("phone") ?? ""),
+      const checkout = await api.createCheckoutSession(
+        project.project_id,
+        snapshot.kit_price_snapshot_id,
+        {
+          customer: {
+            full_name: String(form.get("full_name") ?? ""),
+            email: String(form.get("email") ?? ""),
+            phone: String(form.get("phone") ?? ""),
+          },
+          property: {
+            address_line1: String(form.get("address_line1") ?? ""),
+            city: String(form.get("city") ?? ""),
+            postal_code: String(form.get("postal_code") ?? ""),
+            country: String(form.get("country") ?? ""),
+          },
         },
-        property: {
-          address_line1: String(form.get("address_line1") ?? ""),
-          city: String(form.get("city") ?? ""),
-          postal_code: String(form.get("postal_code") ?? ""),
-          country: String(form.get("country") ?? ""),
-        },
-      });
+        projectAccess(project, actor),
+      );
       void api.trackEvent("web_checkout_started", { project_id: project.project_id });
       if (checkout.checkout_url.startsWith("manual://")) {
         onComplete();
@@ -1460,6 +2272,51 @@ function CheckoutStep({
     } finally {
       setBusy(false);
     }
+  }
+
+  if (project.entry_context === "assisted_sales") {
+    return (
+      <div className={styles.checkoutWorkspace}>
+        <section className={styles.commandPanel}>
+          <div className={styles.formIntro}>
+            <h2>Checkout link</h2>
+            <p className={styles.muted}>Create a link for the customer. No email is sent from the seller wizard yet.</p>
+          </div>
+          <Alert tone="info">The project customer and service address will be used for this checkout link.</Alert>
+          {salesCheckout ? (
+            <Alert tone="success">
+              Checkout link ready: <a href={salesCheckout.checkout.checkout_url}>{salesCheckout.checkout.checkout_url}</a>
+            </Alert>
+          ) : null}
+          <div className={styles.actions}>
+            <Button type="button" onClick={() => void createSellerCheckoutLink()} disabled={busy || !snapshot}>
+              {busy ? "Creating..." : salesCheckout ? "Refresh checkout link" : "Create checkout link"}
+            </Button>
+            {salesCheckout ? (
+              <Button type="button" variant="quiet" onClick={() => void copySalesCheckoutLink()}>
+                {copyState === "copied" ? "Copied" : "Copy link"}
+              </Button>
+            ) : null}
+          </div>
+        </section>
+        <aside className={[styles.reviewTools, styles.checkoutMockPanel].join(" ")}>
+          <div>
+            <h3>Link delivery</h3>
+            <p className={styles.muted}>Share the generated link manually with the customer.</p>
+          </div>
+          <div className={styles.total}>
+            <span>Total proposal</span>
+            <span>{snapshot ? formatCents(snapshot.total_cents, snapshot.currency) : "-"}</span>
+          </div>
+          {salesCheckout ? (
+            <div className={styles.priceRow}>
+              <span>Delivery</span>
+              <strong>{salesCheckout.delivery.email_status === "not_sent" ? "Link only" : salesCheckout.delivery.email_status}</strong>
+            </div>
+          ) : null}
+        </aside>
+      </div>
+    );
   }
 
   return (
@@ -1634,10 +2491,26 @@ function FloorplanReference({ imageUrl, mimeType }: { imageUrl: string | null; m
   );
 }
 
-function ReviewProblemList({ review }: { review: Review | null }) {
+function ReviewProblemList({
+  review,
+  hideRoomNameValidation = false,
+  hideMarkerValidation = false,
+}: {
+  review: Review | null;
+  hideRoomNameValidation?: boolean;
+  hideMarkerValidation?: boolean;
+}) {
   const validation = review?.validation;
-  const checklist = validation?.checklist ?? [];
-  const blockingErrors = validation?.blocking_errors ?? [];
+  const checklist = (validation?.checklist ?? []).filter(
+    (item) =>
+      (!hideRoomNameValidation || !isRoomNameValidationItem(item)) &&
+      (!hideMarkerValidation || !isMarkerValidationItem(item)),
+  );
+  const blockingErrors = (validation?.blocking_errors ?? []).filter(
+    (message) =>
+      (!hideRoomNameValidation || !isRoomNameValidationMessage(message)) &&
+      (!hideMarkerValidation || !isMarkerValidationMessage(message)),
+  );
   const warnings = validation?.warnings ?? [];
   const errorCells = normalizeMatrixCells(validation?.error_cells);
   const warningShortCells = normalizeMatrixCells(validation?.warning_short_cells);
@@ -1693,11 +2566,86 @@ function ReviewProblemList({ review }: { review: Review | null }) {
   );
 }
 
+function RoomNameProblemList({
+  review,
+  blockingErrors,
+}: {
+  review: Review | null;
+  blockingErrors: string[];
+}) {
+  const checklist = (review?.validation.checklist ?? []).filter(isRoomNameValidationItem);
+  const hasProblems = blockingErrors.length > 0 || checklist.some((item) => !item.ok);
+
+  if (!review || (!hasProblems && !checklist.length)) return null;
+
+  return (
+    <section className={styles.reviewProblemPanel}>
+      <div>
+        <span className={styles.toolLabel}>Room checks</span>
+        <strong>{hasProblems ? "Names to correct" : "Room names pass the checks"}</strong>
+      </div>
+      {blockingErrors.length ? (
+        <ul className={styles.reviewProblemMessages}>
+          {blockingErrors.map((message) => (
+            <li key={message}>{message}</li>
+          ))}
+        </ul>
+      ) : null}
+      {checklist.length ? (
+        <ul className={styles.reviewChecklist}>
+          {checklist.map((item) => (
+            <li className={item.ok ? styles.reviewChecklistOk : styles.reviewChecklistBad} key={item.id}>
+              <span aria-hidden="true" />
+              <span>{reviewValidationText(item)}</span>
+            </li>
+          ))}
+        </ul>
+      ) : null}
+    </section>
+  );
+}
+
 type StepProps = {
   project: Project;
+  actor: SalesActor | null;
   onError: (message: string | null) => void;
   onRefresh: (options?: RefreshOptions) => Promise<void>;
 };
+
+function SalesAccessRequired() {
+  return (
+    <main className={styles.wizardLoading}>
+      <section className={[styles.commandPanel, styles.narrowPanel].join(" ")}>
+        <div className={styles.formIntro}>
+          <h2>Seller access required</h2>
+          <p className={styles.muted}>Enter your seller role and email before opening assisted sales plans.</p>
+        </div>
+        <div className={styles.actions}>
+          <Button type="button" onClick={() => window.location.assign("/vendedor-alarmas")}>
+            Open seller start
+          </Button>
+        </div>
+      </section>
+    </main>
+  );
+}
+
+function canonicalPlanPath(project: Project): string {
+  return project.entry_context === "assisted_sales"
+    ? `/vendedor-alarmas/plan/${project.project_id}`
+    : `/cliente-final/plan/${project.project_id}`;
+}
+
+function projectAccess(project: Project, actor: SalesActor | null) {
+  return {
+    actor,
+    entryContext: project.entry_context as EntryContext,
+  };
+}
+
+function currentStepForReviewStage(stage: ReviewStage): JourneyStep {
+  return stage === "plan-validation" ? "plan-validation" : stage;
+}
 
 function artifactFor(project: Project, kind: string): ArtifactSummary | null {
   return project.available_artifacts.find((artifact) => artifact.kind === kind) ?? null;
@@ -1774,6 +2722,34 @@ function reviewSaveStateLabel(state: ReviewSaveState): string {
   return "Not saved yet";
 }
 
+function roomNameSaveStateLabel(state: ReviewSaveState): string {
+  if (state === "saving") return "Saving names...";
+  if (state === "saved") return "Names saved";
+  if (state === "error") return "Save failed";
+  return "Not saved yet";
+}
+
+function plannerRunIsSucceeded(run: PlannerRun | PlannerRunSummary): boolean {
+  return run.status === "succeeded";
+}
+
+function plannerRunIsFailed(run: PlannerRun | PlannerRunSummary): boolean {
+  return ["failed", "cancelled", "canceled"].includes(run.status);
+}
+
+function plannerRunIsActive(run: PlannerRun | PlannerRunSummary): boolean {
+  return !plannerRunIsSucceeded(run) && !plannerRunIsFailed(run);
+}
+
+function plannerRunProgressPercent(run: PlannerRun | PlannerRunSummary | null): number {
+  if (typeof run?.progress !== "number") return 0;
+  return Math.max(0, Math.min(100, Math.round(run.progress * 100)));
+}
+
+function formatPlannerPhase(phase: string): string {
+  return phase.replaceAll("_", " ");
+}
+
 function reviewDraftKey(markers: ReviewMarkers, patches: ReviewPatch[]): string {
   return JSON.stringify({
     mainEntry: markers.mainEntry,
@@ -1782,36 +2758,164 @@ function reviewDraftKey(markers: ReviewMarkers, patches: ReviewPatch[]): string 
   });
 }
 
+function roomDraftsFromReview(review: Review): RoomNameDraft[] {
+  const savedNames = roomNameMapFromJson(review.room_names_json);
+  return review.room_candidates.map((candidate) => ({
+    room_key: candidate.room_key,
+    name: savedNames.get(candidate.room_key) ?? candidate.name ?? "",
+  }));
+}
+
+function roomNameMapFromJson(roomNamesJson: Array<Record<string, unknown>> | null): Map<string, string> {
+  const names = new Map<string, string>();
+  if (!Array.isArray(roomNamesJson)) return names;
+
+  for (const item of roomNamesJson) {
+    const roomKey = item.room_key;
+    const name = item.name;
+    if (typeof roomKey !== "string" || typeof name !== "string") continue;
+    names.set(roomKey, name);
+  }
+
+  return names;
+}
+
+function roomNamesPayload(candidates: RoomCandidate[], drafts: RoomNameDraft[]): Array<Record<string, unknown>> {
+  const namesByKey = new Map(drafts.map((draft) => [draft.room_key, draft.name]));
+  return candidates.map((candidate) => ({
+    room_key: candidate.room_key,
+    source: candidate.source,
+    raw_id: candidate.raw_id,
+    name: namesByKey.get(candidate.room_key) ?? "",
+  }));
+}
+
+function roomNamesDraftKey(drafts: RoomNameDraft[]): string {
+  return JSON.stringify(
+    drafts
+      .map((draft) => ({ room_key: draft.room_key, name: draft.name }))
+      .sort((left, right) => left.room_key.localeCompare(right.room_key)),
+  );
+}
+
+function validateRoomNameDrafts(
+  drafts: RoomNameDraft[],
+  candidates: RoomCandidate[],
+): {
+  canContinue: boolean;
+  errorsByRoom: Record<string, string[]>;
+  namedRequiredCount: number;
+  requiredCount: number;
+} {
+  const namesByKey = new Map(drafts.map((draft) => [draft.room_key, draft.name]));
+  const errorsByRoom: Record<string, string[]> = {};
+  const requiredCandidates = candidates.filter((candidate) => candidate.required);
+  const namedRequiredCount = requiredCandidates.filter((candidate) =>
+    Boolean(normalizeRoomName(namesByKey.get(candidate.room_key))),
+  ).length;
+
+  for (const candidate of requiredCandidates) {
+    if (!normalizeRoomName(namesByKey.get(candidate.room_key))) {
+      errorsByRoom[candidate.room_key] = ["Room name is required."];
+    }
+  }
+
+  const byNormalizedName = new Map<string, string[]>();
+  for (const candidate of candidates) {
+    const normalizedName = normalizeRoomName(namesByKey.get(candidate.room_key)).toLowerCase();
+    if (!normalizedName) continue;
+    byNormalizedName.set(normalizedName, [...(byNormalizedName.get(normalizedName) ?? []), candidate.room_key]);
+  }
+
+  for (const roomKeys of byNormalizedName.values()) {
+    if (roomKeys.length < 2) continue;
+    for (const roomKey of roomKeys) {
+      errorsByRoom[roomKey] = [...(errorsByRoom[roomKey] ?? []), "Room name must be unique."];
+    }
+  }
+
+  return {
+    canContinue: Object.keys(errorsByRoom).length === 0,
+    errorsByRoom,
+    namedRequiredCount,
+    requiredCount: requiredCandidates.length,
+  };
+}
+
+function roomNameFieldErrorsFromReview(review: Review | null): Record<string, string[]> {
+  const errors: Record<string, string[]> = {};
+  for (const [field, messages] of Object.entries(review?.validation.field_errors ?? {})) {
+    const match = /^room_names_json\.(.+)\.name$/.exec(field);
+    if (!match) continue;
+    errors[match[1]] = messages;
+  }
+  return errors;
+}
+
+function mergeRoomNameErrors(
+  localErrors: Record<string, string[]>,
+  serverErrors: Record<string, string[]>,
+): Record<string, string[]> {
+  const merged: Record<string, string[]> = {};
+  const roomKeys = new Set([...Object.keys(localErrors), ...Object.keys(serverErrors)]);
+  for (const roomKey of roomKeys) {
+    merged[roomKey] = Array.from(new Set([...(localErrors[roomKey] ?? []), ...(serverErrors[roomKey] ?? [])]));
+  }
+  return merged;
+}
+
+function roomNameBlockingErrors(review: Review): string[] {
+  return (review.validation.blocking_errors ?? []).filter(isRoomNameValidationMessage);
+}
+
+function normalizeRoomName(name: string | undefined): string {
+  return typeof name === "string" ? name.trim().split(/\s+/).filter(Boolean).join(" ") : "";
+}
+
+function roomCandidateLabel(candidate: RoomCandidate, candidates: RoomCandidate[]): string {
+  const index = candidates.findIndex((item) => item.room_key === candidate.room_key);
+  return `Area ${(index < 0 ? candidates.length : index) + 1}`;
+}
+
+function roomNamePlaceholder(index: number): string {
+  const examples = ["e.g. Bedroom", "e.g. Kitchen", "e.g. Hallway", "e.g. Living room"];
+  return examples[index % examples.length];
+}
+
 function reviewValidationText(item: ReviewValidationItem): string {
   if (item.ok) {
     const okMessages: Record<string, string> = {
       marker_main: "Front door marker is placed.",
-      marker_board: "Electrical board marker is placed.",
+      marker_board: "Alarm panel marker is placed.",
       struct_patches: "Your plan edits are valid.",
       main_door_cell: "Front door is on a door cell.",
-      board_interior: "Electrical board is inside the home.",
+      board_interior: "Alarm panel is inside the home.",
       main_entry_exterior: "Front door has an outdoor cell directly next to it.",
       no_interior: "The plan includes indoor space.",
       int_ext_adj: "Indoor and outdoor areas are separated.",
       exterior_island: "Outdoor areas connect correctly.",
       opening_adjacent_free: "Doors and windows touch indoor or outdoor space.",
       opening_geometry: "Door and window shapes look reasonable.",
+      room_names_required: "Every required room has a name.",
+      room_names_unique: "Room names are unique.",
     };
     return okMessages[item.id] ?? item.label;
   }
 
   const failMessages: Record<string, string> = {
     marker_main: "Place the front door marker on the main entrance door.",
-    marker_board: "Place the electrical board marker inside the home.",
+    marker_board: "Place the alarm panel marker inside the home.",
     struct_patches: "One plan edit is outside the plan or uses an invalid cell type.",
     main_door_cell: "Move the front door marker to a cell marked as Door.",
-    board_interior: "Move the electrical board marker to an Interior cell.",
+    board_interior: "Move the alarm panel marker to an Interior cell.",
     main_entry_exterior: "Move the front door to a Door cell with Outdoor directly next to it.",
     no_interior: "Mark at least one room or indoor area as Interior.",
     int_ext_adj: "Some indoor cells touch outdoor cells directly. Add a wall, door, or window between them.",
     exterior_island: "An outdoor area appears trapped inside the home. Check if a patio or empty area was marked incorrectly.",
     opening_adjacent_free: "A door or window is isolated. It must touch an indoor or outdoor cell.",
     opening_geometry: "Check the highlighted doors or windows. The surrounding wall shape may need correction.",
+    room_names_required: "Name every required room before continuing.",
+    room_names_unique: "Use a different name for each room.",
   };
 
   return failMessages[item.id] ?? item.detail ?? "Check the highlighted cells and correct this part of the plan.";
@@ -1836,6 +2940,40 @@ function validationCellsFromReview(review: Review | null): MatrixValidationCells
   };
 }
 
+function visibleReviewBlockingErrors(review: Review | null, stage: ReviewStage): string[] {
+  const blockingErrors = review?.validation.blocking_errors ?? [];
+  if (stage !== "plan-validation") return blockingErrors;
+  // While validating/drawing the plan, the front door and alarm panel have not
+  // been placed yet. Those checks belong to the main-entry / alarm-panel stages.
+  return blockingErrors.filter(
+    (message) => !isRoomNameValidationMessage(message) && !isMarkerValidationMessage(message),
+  );
+}
+
+function isRoomNameValidationItem(item: ReviewValidationItem): boolean {
+  return item.id.startsWith("room_names");
+}
+
+function isRoomNameValidationMessage(message: string): boolean {
+  return message.startsWith("Room name is required") || message.startsWith("Duplicate room name");
+}
+
+const MARKER_VALIDATION_ITEM_IDS = new Set([
+  "marker_main",
+  "marker_board",
+  "main_door_cell",
+  "board_interior",
+  "main_entry_exterior",
+]);
+
+function isMarkerValidationItem(item: ReviewValidationItem): boolean {
+  return MARKER_VALIDATION_ITEM_IDS.has(item.id);
+}
+
+function isMarkerValidationMessage(message: string): boolean {
+  return message.startsWith("main_entry") || message.startsWith("electric_board");
+}
+
 function normalizeMatrixCells(rawCells: number[][] | undefined): MatrixCell[] {
   if (!Array.isArray(rawCells)) return [];
   return rawCells.flatMap((cell) => {
@@ -1847,10 +2985,92 @@ function normalizeMatrixCells(rawCells: number[][] | undefined): MatrixCell[] {
   });
 }
 
+function isDrawnProject(project: Project, review: Review | null): boolean {
+  return review?.floorplan_source === "drawn" || project.latest_planner_run?.pipeline_version === "drawn";
+}
+
+function drawnStructKey(struct: number[][] | null): string {
+  if (!struct?.length) return "";
+  return JSON.stringify(struct);
+}
+
+function roomCellOps(cells: MatrixCell[]): Array<{ r: number; c: number; v: number }> {
+  if (!cells.length) return [];
+  let minRow = Infinity;
+  let maxRow = -Infinity;
+  let minCol = Infinity;
+  let maxCol = -Infinity;
+  for (const [row, col] of cells) {
+    minRow = Math.min(minRow, row);
+    maxRow = Math.max(maxRow, row);
+    minCol = Math.min(minCol, col);
+    maxCol = Math.max(maxCol, col);
+  }
+  return cells.map(([row, col]) => {
+    const isBorder = row === minRow || row === maxRow || col === minCol || col === maxCol;
+    return { r: row, c: col, v: isBorder ? 1 : 4 };
+  });
+}
+
+function countStructCells(struct: number[][] | null, value: number): number {
+  if (!struct?.length) return 0;
+  return struct.reduce((sum, row) => sum + row.filter((cell) => cell === value).length, 0);
+}
+
+function hasExteriorAdjacentDoor(struct: number[][] | null): boolean {
+  if (!struct?.length) return false;
+  const height = struct.length;
+  const width = struct[0]?.length ?? 0;
+  for (let row = 0; row < height; row += 1) {
+    for (let col = 0; col < width; col += 1) {
+      if (struct[row]?.[col] !== 3) continue;
+      for (const [nextRow, nextCol] of [
+        [row - 1, col],
+        [row + 1, col],
+        [row, col - 1],
+        [row, col + 1],
+      ]) {
+        if (
+          nextRow >= 0 &&
+          nextRow < height &&
+          nextCol >= 0 &&
+          nextCol < width &&
+          struct[nextRow]?.[nextCol] === 0
+        ) {
+          return true;
+        }
+      }
+    }
+  }
+  return false;
+}
+
+function drawSubStepCopy(step: DrawSubStep, paintTool: PaintTool): string {
+  if (step === 0) return "Drag rectangles to draw whole rooms (walls + inside) at once";
+  if (step === 1) return "Drag lines to add internal walls";
+  return instructionForMode("paint", paintTool);
+}
+
+function drawSubStepDescription(step: DrawSubStep): string {
+  if (step === 0) {
+    return "Drag a rectangle for each room: the Room tool draws the wall outline and fills the inside in one go.";
+  }
+  if (step === 1) {
+    return "Add internal walls between rooms when needed. You can skip this step if rooms are already separated.";
+  }
+  return "Place doors and windows at real proportions. Door width sets the scale for the whole home.";
+}
+
+function drawSubStepGateMessage(step: DrawSubStep): string {
+  if (step === 0) return "Paint at least one Inside cell to continue.";
+  if (step === 2) return "Add at least one door touching Outside to continue.";
+  return "";
+}
+
 function instructionForMode(mode: ReviewMode, paintTool: PaintTool): string {
   if (mode === "view") return "Review the detected layout";
   if (mode === "main_entry") return "Click the main door on the plan";
-  if (mode === "electric_board") return "Click the electrical board location";
+  if (mode === "electric_board") return "Click the alarm panel location";
   if (paintTool === "line") return "Drag to adjust a straight line";
   if (paintTool === "area") return "Drag to adjust a zone";
   return "Click or drag to adjust the plan";

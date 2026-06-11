@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { stepForProject } from "./flow";
+import { journeySteps, previousStep, stepForProject, stepIndex } from "./flow";
 import type { Project } from "./types";
 
 const baseProject: Project = {
@@ -28,5 +28,41 @@ describe("stepForProject", () => {
     );
     expect(stepForProject({ ...baseProject, status: "checkout_started" })).toBe("checkout");
     expect(stepForProject({ ...baseProject, status: "paid" })).toBe("confirmation");
+  });
+
+  it("includes canonical review substages in order while keeping the legacy board alias", () => {
+    expect(journeySteps.map((step) => step.id)).toEqual([
+      "qualification",
+      "upload",
+      "plan-validation",
+      "room-naming",
+      "main-entry",
+      "alarm-panel-location",
+      "risk",
+      "proposals",
+      "price",
+      "checkout",
+      "confirmation",
+    ]);
+    expect(stepIndex("electric-board")).toBe(stepIndex("alarm-panel-location"));
+    expect(previousStep("alarm-panel-location")).toBe("main-entry");
+  });
+
+  it("maps canonical and legacy current_step values without overriding selected proposals", () => {
+    expect(stepForProject({ ...baseProject, status: "review", current_step: "room-naming" })).toBe("room-naming");
+    expect(stepForProject({ ...baseProject, status: "review", current_step: "alarm-panel-location" })).toBe(
+      "alarm-panel-location",
+    );
+    expect(stepForProject({ ...baseProject, status: "review", current_step: "electric-board" })).toBe(
+      "alarm-panel-location",
+    );
+    expect(
+      stepForProject({
+        ...baseProject,
+        status: "proposal_ready",
+        current_step: "proposals",
+        selected_proposal_id: "proposal-1",
+      }),
+    ).toBe("price");
   });
 });

@@ -3,7 +3,8 @@ from uuid import UUID
 from fastapi import APIRouter, Depends, File, HTTPException, UploadFile
 from sqlalchemy.orm import Session
 
-from app.deps import get_artifact_service, get_db_session, get_upload_service
+from app.db.models.projects import Project
+from app.deps import get_artifact_service, get_db_session, get_upload_service, require_project_context_access
 from app.schemas.uploads import FloorplanUploadResponse
 from app.services.project_service import ProjectNotFoundError
 from app.services.upload_service import UploadService
@@ -15,6 +16,7 @@ router = APIRouter(prefix="/projects", tags=["uploads"])
 async def upload_floorplan(
     project_id: UUID,
     file: UploadFile = File(...),
+    _project: Project = Depends(require_project_context_access),
     db: Session = Depends(get_db_session),
     uploads: UploadService = Depends(get_upload_service),
     artifacts=Depends(get_artifact_service),

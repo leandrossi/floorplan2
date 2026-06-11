@@ -18,6 +18,7 @@ from app.schemas.projects import (
 )
 from app.schemas.planner_runs import PlannerRunResponse
 from app.services.artifact_service import ArtifactService
+from app.services.planner_errors import public_planner_error_message
 
 
 def qualification_from_property(prop: Property | None) -> QualificationResponse | None:
@@ -50,8 +51,9 @@ def planner_run_summary(run: PlannerRun) -> PlannerRunSummary:
         status=run.status,
         phase=run.phase,
         progress=run.progress,
+        pipeline_version=run.pipeline_version,
         error_code=run.error_code,
-        error_message=run.error_message,
+        error_message=public_planner_error_message(run.error_code, run.error_message),
     )
 
 
@@ -109,7 +111,7 @@ def build_planner_run_response(run: PlannerRun, artifact_rows: list[Artifact], a
         phase=run.phase,
         progress=run.progress,
         error_code=run.error_code,
-        error_message=run.error_message,
+        error_message=public_planner_error_message(run.error_code, run.error_message),
         started_at=run.started_at,
         finished_at=run.finished_at,
         artifacts=artifact_summaries(artifact_rows, artifacts),

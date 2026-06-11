@@ -5,6 +5,7 @@ import uuid
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
+from urllib.parse import unquote, urlparse
 
 from sqlalchemy.orm import Session
 
@@ -12,7 +13,7 @@ from app.db.models.artifact import Artifact
 from app.db.models.planner_run import PlannerRun
 from app.db.models.projects import Project
 from app.db.models.review import Review
-from app.schemas.reviews import ReviewArtifactRefs, ReviewResponse, ReviewValidationSummary
+from app.schemas.reviews import RoomCandidate, ReviewArtifactRefs, ReviewResponse, ReviewValidationSummary
 from app.services.artifact_service import ArtifactService
 from app.services.event_service import EventService
 from app.services.planner_orchestrator import PlannerOrchestrator
@@ -23,10 +24,17 @@ class ReviewNotReadyError(Exception):
     pass
 
 
+class ReviewConflictError(Exception):
+    pass
+
+
 class ReviewApprovalBlockedError(Exception):
     def __init__(self, validation: ReviewValidationSummary) -> None:
         self.validation = validation
         super().__init__("Review approval is blocked by validation errors.")
+
+
+REVIEW_CURRENT_STEPS = {"review", "plan-validation", "room-naming", "main-entry", "alarm-panel-location"}
 
 
 class ReviewService:
@@ -46,6 +54,7 @@ class ReviewService:
         *,
         project_id: uuid.UUID,
         artifacts: ArtifactService,
+        stage: str | None = None,
     ) -> ReviewResponse:
         project = self._projects.get(db, project_id)
         run, bundle = self._processed_run_with_bundle(db, project_id)
@@ -59,7 +68,17 @@ class ReviewService:
             )
             db.add(review)
             db.flush()
-        self._apply_suggested_markers(review, bundle)
+
+        # For drawn floorplans we must not presuppose the alarm panel or front
+        # door while the user is still drawing (plan-validation). Markers are
+        # (re)computed from the finished drawing once they leave that stage.
+        is_drawing_drawn = run.pipeline_version == "drawn" and stage == "plan-validation"
+        if is_drawing_drawn:
+            review.main_entry_json = None
+            review.alarm_panel_location_json = None
+            review.electric_board_json = None
+        else:
+            self._apply_suggested_markers(review, bundle)
 
         validation = self._validate_review(review, bundle, require_markers=True)
         review.validation_json = validation.model_dump()
@@ -74,20 +93,44 @@ class ReviewService:
         *,
         project_id: uuid.UUID,
         artifacts: ArtifactService,
-        main_entry_json: list[int] | None,
-        electric_board_json: list[int] | None,
-        struct_patch_json: list[dict[str, int]],
+        main_entry_json: list[int] | None = None,
+        alarm_panel_location_json: list[int] | None = None,
+        electric_board_json: list[int] | None = None,
+        alarm_panel_criteria_json: dict[str, Any] | None = None,
+        room_names_json: list[dict[str, Any]] | None = None,
+        current_step: str | None = None,
+        struct_patch_json: list[dict[str, int]] | None = None,
+        updated_fields: set[str] | None = None,
     ) -> ReviewResponse:
         project = self._projects.get(db, project_id)
         run, bundle = self._processed_run_with_bundle(db, project_id)
         review = self._draft_review(db, project_id, run.id)
-        review.main_entry_json = main_entry_json
-        review.electric_board_json = electric_board_json
-        review.struct_patch_json = struct_patch_json
+        fields = (
+            updated_fields
+            if updated_fields is not None
+            else {
+                "main_entry_json",
+                "alarm_panel_location_json",
+                "electric_board_json",
+                "alarm_panel_criteria_json",
+                "room_names_json",
+                "struct_patch_json",
+            }
+        )
+        self._apply_review_updates(
+            review,
+            fields=fields,
+            main_entry_json=main_entry_json,
+            alarm_panel_location_json=alarm_panel_location_json,
+            electric_board_json=electric_board_json,
+            alarm_panel_criteria_json=alarm_panel_criteria_json,
+            room_names_json=room_names_json,
+            struct_patch_json=struct_patch_json,
+        )
 
         validation = self._validate_review(review, bundle, require_markers=True)
         review.validation_json = validation.model_dump()
-        self._projects.set_status(db, project, "review", current_step="review")
+        self._projects.set_status(db, project, "review", current_step=self._review_current_step(current_step))
         self._record_event(db, "review_draft_saved", project_id=project_id, review_id=review.id)
         db.flush()
         return self._response(db, review, bundle, artifacts, validation)
@@ -105,13 +148,26 @@ class ReviewService:
         if review is None:
             raise ReviewNotReadyError("Review draft not found.")
 
+        preflight = self._validate_review(review, bundle, require_markers=True)
+        review.validation_json = preflight.model_dump()
+        if preflight.blocking_errors:
+            self._record_event(
+                db,
+                "review_approval_blocked",
+                project_id=project_id,
+                review_id=review.id,
+                blocking_errors=preflight.blocking_errors,
+            )
+            db.flush()
+            raise ReviewApprovalBlockedError(preflight)
+
         workspace = self._orchestrator.workspace_for_project(project_id, run.id)
         result = self._orchestrator.approve_review(
             review_bundle_path=bundle.storage_uri,
             review_dir=workspace.review_dir,
             struct_patch=review.struct_patch_json or [],
             main_entry=review.main_entry_json,
-            electric_board=review.electric_board_json,
+            electric_board=self._alarm_panel_location(review),
         )
         validation = ReviewValidationSummary(
             blocking_errors=list(result.blocking_errors),
@@ -122,6 +178,7 @@ class ReviewService:
             warning_long_cells=list(result.warning_long_cells),
             approval_allowed=result.approved and not result.blocking_errors,
         )
+        self._apply_room_name_validation(review, bundle, validation)
         review.validation_json = validation.model_dump()
 
         if not result.approved or result.blocking_errors:
@@ -164,6 +221,7 @@ class ReviewService:
         review.status = "approved"
         review.main_entry_json = result.main_entry
         review.electric_board_json = result.electric_board
+        review.alarm_panel_location_json = result.electric_board
         review.approved_at = datetime.now(timezone.utc)
         self._projects.set_status(db, project, "approved", current_step="risk")
         self._record_event(db, "review_approved", project_id=project_id, review_id=review.id)
@@ -196,6 +254,11 @@ class ReviewService:
         if bundle is None:
             raise ReviewNotReadyError("Review bundle artifact not found.")
         return bundle
+
+    def room_name_blocking_errors(self, review: Review, bundle: Artifact) -> list[str]:
+        candidates = self._room_candidates(bundle, review.room_names_json)
+        errors, _, _ = self._room_name_validation(candidates)
+        return errors
 
     def _processed_run_with_bundle(
         self,
@@ -261,10 +324,10 @@ class ReviewService:
             review_bundle_path=bundle.storage_uri,
             struct_patch=review.struct_patch_json or [],
             main_entry=review.main_entry_json,
-            electric_board=review.electric_board_json,
+            electric_board=self._alarm_panel_location(review),
             require_markers=require_markers,
         )
-        return ReviewValidationSummary(
+        validation = ReviewValidationSummary(
             blocking_errors=list(result.blocking_errors),
             warnings=list(result.warnings),
             checklist=list(result.checklist),
@@ -273,25 +336,24 @@ class ReviewService:
             warning_long_cells=list(result.warning_long_cells),
             approval_allowed=not result.blocking_errors,
         )
+        self._apply_room_name_validation(review, bundle, validation)
+        return validation
 
     def _apply_suggested_markers(self, review: Review, bundle: Artifact) -> None:
-        if review.main_entry_json is not None and review.electric_board_json is not None:
+        self._sync_alarm_panel_aliases(review)
+        if review.main_entry_json is not None and self._alarm_panel_location(review) is not None:
             return
 
         main_entry, electric_board = self._suggest_markers(bundle)
         if review.main_entry_json is None:
             review.main_entry_json = main_entry
-        if review.electric_board_json is None:
+        if self._alarm_panel_location(review) is None:
+            review.alarm_panel_location_json = electric_board
             review.electric_board_json = electric_board
 
     def _suggest_markers(self, bundle: Artifact) -> tuple[list[int] | None, list[int] | None]:
-        path = Path(bundle.storage_uri)
-        if not path.is_file():
-            return None, None
-
-        try:
-            payload = json.loads(path.read_text(encoding="utf-8"))
-        except (OSError, json.JSONDecodeError):
+        payload = self._load_review_bundle_payload(bundle)
+        if payload is None:
             return None, None
 
         struct = payload.get("struct")
@@ -346,6 +408,191 @@ class ReviewService:
         )
         return main_entry, electric_board
 
+    def _room_candidates(
+        self,
+        bundle: Artifact,
+        room_names_json: list[dict[str, Any]] | None,
+    ) -> list[RoomCandidate]:
+        payload = self._load_review_bundle_payload(bundle)
+        if payload is None:
+            return []
+
+        struct = payload.get("struct")
+        struct_matrix = struct if isinstance(struct, list) else None
+        names_by_key = self._room_names_by_key(room_names_json)
+        candidates: list[RoomCandidate] = []
+
+        for source, matrix_name in (("detected", "rooms"), ("inferred", "rooms_inferred")):
+            for room_key, raw_id in self._room_ids(payload.get(matrix_name), source, struct_matrix):
+                candidates.append(
+                    RoomCandidate(
+                        room_key=room_key,
+                        source=source,
+                        raw_id=raw_id,
+                        required=True,
+                        name=names_by_key.get(room_key),
+                    )
+                )
+
+        return candidates
+
+    def _room_ids(
+        self,
+        matrix: Any,
+        source: str,
+        struct: list[Any] | None,
+    ) -> list[tuple[str, int]]:
+        if not isinstance(matrix, list):
+            return []
+
+        room_ids: dict[str, int] = {}
+        for row_index, row in enumerate(matrix):
+            if not isinstance(row, list):
+                continue
+            for col_index, raw in enumerate(row):
+                value = self._int_value(raw)
+                if value is None or value == 0:
+                    continue
+                if source == "detected" and value <= 0:
+                    continue
+                if struct is not None and self._matrix_value(struct, row_index, col_index) != 4:
+                    continue
+
+                if source == "detected":
+                    room_key = f"room_{value}"
+                else:
+                    normalized_id = abs(value) if value < 0 else value
+                    room_key = f"room_inferred_{normalized_id}"
+                room_ids.setdefault(room_key, value)
+
+        def sort_key(item: tuple[str, int]) -> tuple[int, str]:
+            room_key, raw_id = item
+            return (abs(raw_id) if source == "inferred" else raw_id, room_key)
+
+        return sorted(room_ids.items(), key=sort_key)
+
+    def _apply_room_name_validation(
+        self,
+        review: Review,
+        bundle: Artifact,
+        validation: ReviewValidationSummary,
+    ) -> None:
+        candidates = self._room_candidates(bundle, review.room_names_json)
+        errors, field_errors, checklist = self._room_name_validation(candidates)
+        validation.blocking_errors.extend(errors)
+        for field, messages in field_errors.items():
+            validation.field_errors.setdefault(field, []).extend(messages)
+        validation.checklist.extend(checklist)
+        validation.approval_allowed = not validation.blocking_errors
+
+    def _room_name_validation(
+        self,
+        candidates: list[RoomCandidate],
+    ) -> tuple[list[str], dict[str, list[str]], list[dict[str, Any]]]:
+        if not candidates:
+            return [], {}, []
+
+        errors: list[str] = []
+        field_errors: dict[str, list[str]] = {}
+        missing = [candidate for candidate in candidates if candidate.required and not candidate.name]
+        for candidate in missing:
+            field = self._room_name_field(candidate.room_key)
+            message = "Room name is required."
+            field_errors.setdefault(field, []).append(message)
+            errors.append(f"Room name is required for {candidate.room_key}.")
+
+        names_by_normalized: dict[str, list[RoomCandidate]] = {}
+        for candidate in candidates:
+            normalized = self._room_name_key(candidate.name)
+            if not normalized:
+                continue
+            names_by_normalized.setdefault(normalized, []).append(candidate)
+
+        duplicate_groups = [group for group in names_by_normalized.values() if len(group) > 1]
+        for group in duplicate_groups:
+            display_name = group[0].name or "room"
+            room_keys = ", ".join(candidate.room_key for candidate in group)
+            errors.append(f'Duplicate room name "{display_name}" is used by {room_keys}.')
+            for candidate in group:
+                field_errors.setdefault(self._room_name_field(candidate.room_key), []).append(
+                    "Room name must be unique."
+                )
+
+        checklist = [
+            {
+                "id": "room_names_required",
+                "label": "Required room names",
+                "ok": not missing,
+                "blocks_proposal": True,
+                "detail": None if not missing else f"{len(missing)} room name(s) missing.",
+            },
+            {
+                "id": "room_names_unique",
+                "label": "Unique room names",
+                "ok": not duplicate_groups,
+                "blocks_proposal": True,
+                "detail": None if not duplicate_groups else "Room names must be unique.",
+            },
+        ]
+        return errors, field_errors, checklist
+
+    def _room_names_by_key(self, room_names_json: list[dict[str, Any]] | None) -> dict[str, str | None]:
+        if not isinstance(room_names_json, list):
+            return {}
+
+        names: dict[str, str | None] = {}
+        for item in room_names_json:
+            if not isinstance(item, dict):
+                continue
+            room_key = item.get("room_key")
+            if not isinstance(room_key, str) or not room_key:
+                continue
+            normalized = self._normalize_room_name(item.get("name"))
+            names[room_key] = normalized or None
+        return names
+
+    def _room_name_key(self, name: str | None) -> str:
+        return self._normalize_room_name(name).casefold()
+
+    def _normalize_room_name(self, name: Any) -> str:
+        if not isinstance(name, str):
+            return ""
+        return " ".join(name.strip().split())
+
+    def _room_name_field(self, room_key: str) -> str:
+        return f"room_names_json.{room_key}.name"
+
+    def _load_review_bundle_payload(self, bundle: Artifact) -> dict[str, Any] | None:
+        path = self._artifact_path(bundle.storage_uri)
+        if path is None or not path.is_file():
+            return None
+
+        try:
+            payload = json.loads(path.read_text(encoding="utf-8"))
+        except (OSError, json.JSONDecodeError):
+            return None
+        return payload if isinstance(payload, dict) else None
+
+    def _artifact_path(self, storage_uri: str) -> Path | None:
+        if storage_uri.startswith("file://"):
+            parsed = urlparse(storage_uri)
+            return Path(unquote(parsed.path))
+        return Path(storage_uri)
+
+    def _matrix_value(self, matrix: list[Any], row: int, col: int) -> int | None:
+        if row < 0 or row >= len(matrix):
+            return None
+        values = matrix[row]
+        if not isinstance(values, list) or col < 0 or col >= len(values):
+            return None
+        return self._int_value(values[col])
+
+    def _int_value(self, value: Any) -> int | None:
+        try:
+            return int(value)
+        except (TypeError, ValueError):
+            return None
+
     def _response(
         self,
         db: Session,
@@ -365,14 +612,22 @@ class ReviewService:
             .first()
         )
         corrected = db.get(Artifact, review.corrected_preview_artifact_id) if review.corrected_preview_artifact_id else None
+        alarm_panel_location = self._alarm_panel_location(review)
+        run = db.get(PlannerRun, review.planner_run_id) if review.planner_run_id else None
+        floorplan_source = "drawn" if run is not None and run.pipeline_version == "drawn" else "detected"
 
         return ReviewResponse(
             review_id=review.id,
             project_id=review.project_id,
             planner_run_id=review.planner_run_id,
+            floorplan_source=floorplan_source,
             status=review.status,
             main_entry_json=review.main_entry_json,
-            electric_board_json=review.electric_board_json,
+            alarm_panel_location_json=alarm_panel_location,
+            electric_board_json=alarm_panel_location,
+            alarm_panel_criteria_json=review.alarm_panel_criteria_json,
+            room_candidates=self._room_candidates(bundle, review.room_names_json),
+            room_names_json=review.room_names_json,
             struct_patch_json=review.struct_patch_json or [],
             validation=validation,
             artifacts=ReviewArtifactRefs(
@@ -384,6 +639,62 @@ class ReviewService:
             ),
             approved_at=review.approved_at,
         )
+
+    def _apply_review_updates(
+        self,
+        review: Review,
+        *,
+        fields: set[str],
+        main_entry_json: list[int] | None,
+        alarm_panel_location_json: list[int] | None,
+        electric_board_json: list[int] | None,
+        alarm_panel_criteria_json: dict[str, Any] | None,
+        room_names_json: list[dict[str, Any]] | None,
+        struct_patch_json: list[dict[str, int]] | None,
+    ) -> None:
+        if "main_entry_json" in fields:
+            review.main_entry_json = main_entry_json
+        if "struct_patch_json" in fields:
+            review.struct_patch_json = struct_patch_json or []
+        if "alarm_panel_criteria_json" in fields:
+            review.alarm_panel_criteria_json = alarm_panel_criteria_json
+        if "room_names_json" in fields:
+            review.room_names_json = room_names_json
+
+        alarm_panel_sent = "alarm_panel_location_json" in fields
+        electric_board_sent = "electric_board_json" in fields
+        if alarm_panel_sent and electric_board_sent and alarm_panel_location_json != electric_board_json:
+            raise ReviewConflictError(
+                "alarm_panel_location_json and electric_board_json must match when both are provided."
+            )
+        if alarm_panel_sent or electric_board_sent:
+            marker = alarm_panel_location_json if alarm_panel_sent else electric_board_json
+            review.alarm_panel_location_json = marker
+            review.electric_board_json = marker
+        else:
+            self._sync_alarm_panel_aliases(review)
+
+    def _alarm_panel_location(self, review: Review) -> list[int] | None:
+        return (
+            review.alarm_panel_location_json
+            if review.alarm_panel_location_json is not None
+            else review.electric_board_json
+        )
+
+    def _sync_alarm_panel_aliases(self, review: Review) -> None:
+        marker = self._alarm_panel_location(review)
+        if marker is None:
+            return
+        review.alarm_panel_location_json = marker
+        review.electric_board_json = marker
+
+    def _review_current_step(self, current_step: str | None) -> str:
+        if current_step is None:
+            return "review"
+        normalized = current_step.strip()
+        if normalized not in REVIEW_CURRENT_STEPS:
+            raise ReviewConflictError("Unsupported review current step.")
+        return normalized
 
     def _record_event(self, db: Session, event_name: str, *, project_id: uuid.UUID, **properties: Any) -> None:
         if self._events is None:

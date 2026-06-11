@@ -3,7 +3,8 @@ from uuid import UUID
 from fastapi import APIRouter, Depends, HTTPException, Query
 from sqlalchemy.orm import Session
 
-from app.deps import get_artifact_service, get_db_session, get_risk_service
+from app.db.models.projects import Project
+from app.deps import get_artifact_service, get_db_session, get_risk_service, require_project_context_access
 from app.schemas.risk import RiskResponse
 from app.services.project_service import ProjectNotFoundError
 from app.services.review_service import ReviewNotReadyError
@@ -16,6 +17,7 @@ router = APIRouter(prefix="/projects", tags=["risk"])
 def generate_risk(
     project_id: UUID,
     regenerate: bool = Query(default=False),
+    _project: Project = Depends(require_project_context_access),
     db: Session = Depends(get_db_session),
     risks: RiskService = Depends(get_risk_service),
     artifacts=Depends(get_artifact_service),
