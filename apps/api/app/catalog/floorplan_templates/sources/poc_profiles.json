@@ -1,0 +1,187 @@
+{
+  "version": 1,
+  "description": "12 representative profiles for layout quality PoC",
+  "variants_per_profile": 5,
+  "profiles": [
+    {
+      "profile_id": "studio",
+      "label": "Monoambiente, 1 bano, sin cocina separada",
+      "tier": "tier1",
+      "environment_counts": {
+        "dormitorios": 0,
+        "banos": 1,
+        "cocina": 0,
+        "living_comedor": 1,
+        "lavadero": 0,
+        "cochera": 0,
+        "oficina_escritorio": 0,
+        "otros": 0
+      }
+    },
+    {
+      "profile_id": "1bed-basic",
+      "label": "1 dormitorio, 1 bano, cocina",
+      "tier": "tier1",
+      "environment_counts": {
+        "dormitorios": 1,
+        "banos": 1,
+        "cocina": 1,
+        "living_comedor": 1,
+        "lavadero": 0,
+        "cochera": 0,
+        "oficina_escritorio": 0,
+        "otros": 0
+      }
+    },
+    {
+      "profile_id": "2bed-basic",
+      "label": "2 dormitorios, 1 bano, cocina",
+      "tier": "tier1",
+      "environment_counts": {
+        "dormitorios": 2,
+        "banos": 1,
+        "cocina": 1,
+        "living_comedor": 1,
+        "lavadero": 0,
+        "cochera": 0,
+        "oficina_escritorio": 0,
+        "otros": 0
+      }
+    },
+    {
+      "profile_id": "3bed-family",
+      "label": "3 dormitorios, 2 banos, cocina",
+      "tier": "tier1",
+      "environment_counts": {
+        "dormitorios": 3,
+        "banos": 2,
+        "cocina": 1,
+        "living_comedor": 1,
+        "lavadero": 0,
+        "cochera": 0,
+        "oficina_escritorio": 0,
+        "otros": 0
+      }
+    },
+    {
+      "profile_id": "4bed-large",
+      "label": "4 dormitorios, 2 banos, cocina",
+      "tier": "tier1",
+      "environment_counts": {
+        "dormitorios": 4,
+        "banos": 2,
+        "cocina": 1,
+        "living_comedor": 1,
+        "lavadero": 0,
+        "cochera": 0,
+        "oficina_escritorio": 0,
+        "otros": 0
+      }
+    },
+    {
+      "profile_id": "2bed-lavadero",
+      "label": "2 dormitorios, 1 bano, cocina, lavadero",
+      "tier": "tier1",
+      "environment_counts": {
+        "dormitorios": 2,
+        "banos": 1,
+        "cocina": 1,
+        "living_comedor": 1,
+        "lavadero": 1,
+        "cochera": 0,
+        "oficina_escritorio": 0,
+        "otros": 0
+      }
+    },
+    {
+      "profile_id": "2bed-cochera",
+      "label": "2 dormitorios, 1 bano, cocina, cochera",
+      "tier": "tier1",
+      "environment_counts": {
+        "dormitorios": 2,
+        "banos": 1,
+        "cocina": 1,
+        "living_comedor": 1,
+        "lavadero": 0,
+        "cochera": 1,
+        "oficina_escritorio": 0,
+        "otros": 0
+      }
+    },
+    {
+      "profile_id": "2bed-oficina",
+      "label": "2 dormitorios, 1 bano, cocina, oficina",
+      "tier": "tier1",
+      "environment_counts": {
+        "dormitorios": 2,
+        "banos": 1,
+        "cocina": 1,
+        "living_comedor": 1,
+        "lavadero": 0,
+        "cochera": 0,
+        "oficina_escritorio": 1,
+        "otros": 0
+      }
+    },
+    {
+      "profile_id": "1bed-otros2",
+      "label": "1 dormitorio, 1 bano, cocina, otros x2",
+      "tier": "long_tail",
+      "environment_counts": {
+        "dormitorios": 1,
+        "banos": 1,
+        "cocina": 1,
+        "living_comedor": 1,
+        "lavadero": 0,
+        "cochera": 0,
+        "oficina_escritorio": 0,
+        "otros": 2
+      }
+    },
+    {
+      "profile_id": "3bed-3bath",
+      "label": "3 dormitorios, 3 banos, cocina",
+      "tier": "long_tail",
+      "environment_counts": {
+        "dormitorios": 3,
+        "banos": 3,
+        "cocina": 1,
+        "living_comedor": 1,
+        "lavadero": 0,
+        "cochera": 0,
+        "oficina_escritorio": 0,
+        "otros": 0
+      }
+    },
+    {
+      "profile_id": "studio-lav-coch",
+      "label": "Monoambiente, 1 bano, lavadero, cochera",
+      "tier": "long_tail",
+      "environment_counts": {
+        "dormitorios": 0,
+        "banos": 1,
+        "cocina": 0,
+        "living_comedor": 1,
+        "lavadero": 1,
+        "cochera": 1,
+        "oficina_escritorio": 0,
+        "otros": 0
+      }
+    },
+    {
+      "profile_id": "2bed-full",
+      "label": "2 dormitorios, 2 banos, cocina, lavadero, cochera, oficina",
+      "tier": "long_tail",
+      "environment_counts": {
+        "dormitorios": 2,
+        "banos": 2,
+        "cocina": 1,
+        "living_comedor": 1,
+        "lavadero": 1,
+        "cochera": 1,
+        "oficina_escritorio": 1,
+        "otros": 0
+      }
+    }
+  ]
+}

@@ -30,6 +30,8 @@ class UploadSummary(BaseModel):
     validation_status: str
     original_filename: str
     file_size_bytes: int
+    mime_type: str | None = None
+    source_url: str | None = None
     preview_url: str | None = None
 
 
@@ -50,6 +52,19 @@ class ArtifactSummary(BaseModel):
     mime_type: str | None = None
 
 
+class ProjectFloorResponse(BaseModel):
+    floor_id: UUID
+    floor_index: int
+    label: str
+    source_type: str | None = None
+    status: str
+    is_main_floor: bool
+    template_id: str | None = None
+    active_upload: UploadSummary | None = None
+    latest_planner_run: PlannerRunSummary | None = None
+    review_id: UUID | None = None
+
+
 class ProjectResponse(BaseModel):
     project_id: UUID
     status: str
@@ -58,6 +73,11 @@ class ProjectResponse(BaseModel):
     selected_proposal_id: UUID | None = None
     selected_security_level: str | None = None
     qualification: QualificationResponse | None = None
+    floor_count: int = 1
+    global_source_type: str | None = None
+    main_floor_index: int = 0
+    floors: list[ProjectFloorResponse] = Field(default_factory=list)
+    active_floor_id: UUID | None = None
     active_upload: UploadSummary | None = None
     latest_planner_run: PlannerRunSummary | None = None
     available_artifacts: list[ArtifactSummary] = Field(default_factory=list)

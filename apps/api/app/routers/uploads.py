@@ -38,11 +38,14 @@ async def upload_floorplan(
     preview_url = (
         artifacts.url_for_key(row.preview_storage_uri) if row.preview_storage_uri else None
     )
+    source_url = artifacts.url_for_key(row.storage_uri) if row.storage_uri else None
     return FloorplanUploadResponse(
         floorplan_upload_id=row.id,
         validation_status=row.validation_status,
         original_filename=row.original_filename,
         file_size_bytes=row.file_size_bytes,
+        mime_type=row.mime_type,
+        source_url=source_url,
         preview_url=preview_url,
         validation_error=row.validation_error,
     )

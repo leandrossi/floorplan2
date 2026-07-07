@@ -1,7 +1,7 @@
 import uuid
 from datetime import datetime
 
-from sqlalchemy import DateTime, ForeignKey, String
+from sqlalchemy import Boolean, DateTime, ForeignKey, String
 from sqlalchemy.dialects.postgresql import UUID
 from sqlalchemy.orm import Mapped, mapped_column
 
@@ -37,3 +37,6 @@ class Project(Base, TimestampMixin):
         nullable=True,
     )
     completed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    global_source_type: Mapped[str | None] = mapped_column(String(32), nullable=True)
+    main_floor_index: Mapped[int] = mapped_column(nullable=False, default=0)
+    floors_locked: Mapped[bool] = mapped_column(nullable=False, default=False)

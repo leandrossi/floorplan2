@@ -32,6 +32,8 @@ def test_alembic_metadata_and_revision_chain() -> None:
         "projects",
         "events",
         "floorplan_uploads",
+        "floorplan_templates",
+        "project_floors",
         "planner_runs",
         "artifacts",
         "reviews",
@@ -52,4 +54,4 @@ def test_alembic_metadata_and_revision_chain() -> None:
     config.set_main_option("script_location", str(api_root / "alembic"))
     script = ScriptDirectory.from_config(config)
     head = script.get_current_head()
-    assert head == "20260611_0008"
+    assert head == "20260629_0009"

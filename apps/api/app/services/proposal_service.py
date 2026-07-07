@@ -15,7 +15,9 @@ from app.services.artifact_service import ArtifactService
 from app.services.event_service import EventService
 from app.services.planner_orchestrator import PlannerOrchestrator
 from app.services.project_service import ProjectService
+from app.services.multifloor_proposal_service import MultifloorProposalError, aggregate_floor_devices
 from app.services.review_service import ReviewNotReadyError, ReviewService
+from app.services.floor_service import FloorService
 
 
 SECURITY_LEVELS = ("basic", "recommended", "maximum")
@@ -56,6 +58,7 @@ class ProposalService:
         self._projects = project_service or ProjectService()
         self._reviews = review_service or ReviewService(orchestrator=self._orchestrator)
         self._events = event_service
+        self._floors = FloorService()
 
     def generate(
         self,
@@ -65,6 +68,14 @@ class ProposalService:
         artifacts: ArtifactService,
         security_levels: list[str] | None = None,
     ) -> ProposalListResponse:
+        if self._reviews.is_multifloor_project(db, project_id):
+            return self._generate_multifloor(
+                db,
+                project_id=project_id,
+                artifacts=artifacts,
+                security_levels=security_levels,
+            )
+
         project = self._projects.get(db, project_id)
         review = self._reviews.latest_approved(db, project_id)
         bundle = self._reviews.review_bundle_for(db, review)
@@ -167,6 +178,171 @@ class ProposalService:
                     metadata_json={"proposal_id": str(proposal.id), "security_level": level},
                 )
                 proposal.report_artifact_id = report.id
+
+            ready_count += 1
+            self._record_event(
+                db,
+                "proposal_generated",
+                project_id=project_id,
+                proposal_id=proposal.id,
+                security_level=level,
+            )
+            db.flush()
+
+        if ready_count:
+            self._projects.set_status(db, project, "proposal_ready", current_step="proposals")
+        db.flush()
+        return self.list_ready(db, project_id=project_id, artifacts=artifacts)
+
+    def _generate_multifloor(
+        self,
+        db: Session,
+        *,
+        project_id: uuid.UUID,
+        artifacts: ArtifactService,
+        security_levels: list[str] | None = None,
+    ) -> ProposalListResponse:
+        project = self._projects.get(db, project_id)
+        approved_rows = self._reviews.approved_reviews_for_project_floors(db, project_id)
+        anchor_review = self._reviews.anchor_approved_review(db, project_id)
+        main_floor = self._floors.main_floor(db, project_id)
+        if main_floor is None:
+            raise ProposalGenerationError("Main floor not configured.")
+
+        for floor, review in approved_rows:
+            bundle = self._reviews.review_bundle_for(db, review)
+            room_name_errors = self._reviews.room_name_blocking_errors(review, bundle)
+            if room_name_errors:
+                raise ReviewNotReadyError(f"{floor.label}: {'; '.join(room_name_errors)}")
+
+        levels = self._requested_levels(security_levels)
+        if self._events is not None:
+            self._events.record(
+                db,
+                event_name="proposal_generation_started",
+                project_id=project_id,
+                properties={"review_id": str(anchor_review.id), "security_levels": list(levels), "multifloor": True},
+            )
+
+        main_bundle = self._reviews.review_bundle_for(db, anchor_review)
+        main_struct = self._load_bundle_payload(main_bundle.storage_uri)
+        main_struct_matrix = main_struct.get("struct") if isinstance(main_struct, dict) else []
+        if not isinstance(main_struct_matrix, list):
+            main_struct_matrix = []
+
+        ready_count = 0
+        for level in levels:
+            existing = self._existing_ready_proposal(db, project_id, anchor_review.id, level)
+            if existing is not None:
+                ready_count += 1
+                continue
+
+            proposal = Proposal(
+                project_id=project_id,
+                planner_run_id=anchor_review.planner_run_id,
+                review_id=anchor_review.id,
+                security_level=level,
+                planner_security_code=PLANNER_SECURITY_CODES[level],
+                status="generating",
+                device_counts_json={},
+                devices_json=[],
+            )
+            db.add(proposal)
+            db.flush()
+
+            try:
+                floor_outputs: list[dict[str, Any]] = []
+                main_overlay_path: str | None = None
+                grid_h = 0
+                grid_w = 0
+                summaries: list[str] = []
+
+                for floor, review in approved_rows:
+                    bundle = self._reviews.review_bundle_for(db, review)
+                    approved = db.get(Artifact, review.approved_artifact_id) if review.approved_artifact_id else None
+                    if approved is None:
+                        raise ProposalGenerationError(f"Approved review artifact missing for {floor.label}.")
+
+                    workspace = self._orchestrator.workspace_for_project(project_id, review.planner_run_id)
+                    result = self._orchestrator.build_proposal(
+                        workspace=workspace,
+                        review_bundle_path=bundle.storage_uri,
+                        review_approved_path=approved.storage_uri,
+                        security_level=PLANNER_SECURITY_CODES[level],
+                    )
+                    devices = [
+                        {
+                            **device,
+                            "floor_id": str(floor.id),
+                            "floor_index": floor.floor_index,
+                        }
+                        for device in list(result.devices)
+                        if isinstance(device, dict)
+                    ]
+                    floor_outputs.append(
+                        {
+                            "floor_id": str(floor.id),
+                            "floor_index": floor.floor_index,
+                            "devices": devices,
+                        }
+                    )
+                    summaries.append(result.proposal_summary)
+                    if floor.id == main_floor.id:
+                        main_overlay_path = result.overlay_path
+                        grid_h = result.grid_h
+                        grid_w = result.grid_w
+
+                merged_devices, counts, technical_metadata = aggregate_floor_devices(
+                    floor_outputs,
+                    main_floor=main_floor,
+                    main_struct=main_struct_matrix,
+                )
+
+                enriched_devices: list[dict[str, Any]] = []
+                for floor, review in approved_rows:
+                    bundle = self._reviews.review_bundle_for(db, review)
+                    floor_devices = [
+                        device for device in merged_devices if device.get("floor_id") == str(floor.id)
+                    ]
+                    enriched_devices.extend(
+                        self._enrich_devices_with_room_labels(floor_devices, review, bundle),
+                    )
+
+            except Exception as exc:
+                proposal.status = "failed"
+                proposal.error_message = str(exc)
+                self._record_event(
+                    db,
+                    "proposal_generation_failed",
+                    project_id=project_id,
+                    proposal_id=proposal.id,
+                    security_level=level,
+                    error_message=str(exc),
+                )
+                db.flush()
+                continue
+
+            proposal.summary_text = summaries[0] if summaries else None
+            proposal.devices_json = enriched_devices
+            proposal.device_counts_json = counts
+            proposal.total_devices = sum(counts.values()) or len(enriched_devices)
+            proposal.grid_h = grid_h
+            proposal.grid_w = grid_w
+            proposal.technical_metadata_json = technical_metadata
+            proposal.status = "ready"
+
+            if main_overlay_path:
+                overlay = artifacts.register(
+                    db,
+                    project_id=project_id,
+                    planner_run_id=anchor_review.planner_run_id,
+                    kind="proposal_overlay",
+                    storage_uri=main_overlay_path,
+                    mime_type="image/png",
+                    metadata_json={"proposal_id": str(proposal.id), "security_level": level, "floor_id": str(main_floor.id)},
+                )
+                overlay.project_floor_id = main_floor.id
+                proposal.overlay_artifact_id = overlay.id
 
             ready_count += 1
             self._record_event(

@@ -1,0 +1,36 @@
+{
+  "version": 1,
+  "profiles": [
+    {
+      "profile_id": "1bed-1bath",
+      "label": "1 dormitorio, 1 bano, living comedor",
+      "environment_counts": {
+        "dormitorios": 1,
+        "banos": 1,
+        "cocina": 1,
+        "living_comedor": 1,
+        "lavadero": 0,
+        "cochera": 0,
+        "oficina_escritorio": 0,
+        "otros": 0
+      },
+      "target_count": 2
+    },
+    {
+      "profile_id": "1bed-1bath-otros",
+      "label": "1 dormitorio, 1 bano, living comedor, otros",
+      "environment_counts": {
+        "dormitorios": 1,
+        "banos": 1,
+        "cocina": 1,
+        "living_comedor": 1,
+        "lavadero": 0,
+        "cochera": 0,
+        "oficina_escritorio": 0,
+        "otros": 1
+      },
+      "target_count": 1
+    }
+  ],
+  "selected_plan_ids": {}
+}

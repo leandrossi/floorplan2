@@ -18,6 +18,12 @@ class FloorplanUpload(Base):
         nullable=False,
         index=True,
     )
+    project_floor_id: Mapped[uuid.UUID | None] = mapped_column(
+        UUID(as_uuid=True),
+        ForeignKey("project_floors.id", ondelete="SET NULL"),
+        nullable=True,
+        index=True,
+    )
     original_filename: Mapped[str] = mapped_column(String(255), nullable=False)
     mime_type: Mapped[str | None] = mapped_column(String(128), nullable=True)
     file_size_bytes: Mapped[int] = mapped_column(BigInteger, nullable=False, default=0)

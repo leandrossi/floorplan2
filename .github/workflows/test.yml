@@ -90,4 +90,6 @@ jobs:
           CI: "1"
           PLAYWRIGHT_PORT: "3107"
           NEXT_PUBLIC_API_BASE_URL: http://127.0.0.1:8000/api
-        run: npm run test:smoke:room-naming
+        run: |
+          npm run test:smoke:room-naming
+          npx playwright test e2e/multifloor-template.spec.ts

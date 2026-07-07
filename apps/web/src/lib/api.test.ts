@@ -308,4 +308,69 @@ describe("ApiClient", () => {
       unit_price_cents: 20900,
     });
   });
+
+  it("calls floor setup and batch endpoints with the expected URLs", async () => {
+    const fetcher = vi.fn().mockImplementation((url: string, init?: RequestInit) => {
+      if (url.endsWith("/floors") && init?.method === "PUT") {
+        return jsonResponse({ floor_count: 2, global_source_type: null, main_floor_index: 0, floors: [] });
+      }
+      if (url.endsWith("/floors/source") && init?.method === "PATCH") {
+        return jsonResponse({ floor_count: 2, global_source_type: "template", main_floor_index: 0, floors: [] });
+      }
+      if (url.includes("/template-floorplans?")) {
+        return jsonResponse({ candidates: [] });
+      }
+      if (url.endsWith("/template-floorplan") && init?.method === "POST") {
+        return jsonResponse({ floor_id: "floor-0", status: "ready_for_review" });
+      }
+      if (url.endsWith("/floors/process-batch") && init?.method === "POST") {
+        return jsonResponse({ project_id: "project-1", floors: [] });
+      }
+      if (url.endsWith("/review")) {
+        return jsonResponse({ review_id: "review-1", floor_id: "floor-0", artifacts: {} });
+      }
+      if (url.endsWith("/risk")) {
+        return jsonResponse({ floor_id: "floor-0", risk_overlay_url: "/risk.png" });
+      }
+      return jsonResponse({});
+    });
+    const client = new ApiClient({ baseUrl: "http://api.test/api", fetcher });
+
+    await client.setupFloors("project-1", { floor_count: 2, main_floor_index: 0 });
+    await client.setGlobalFloorSource("project-1", "template");
+    await client.searchTemplateFloorplans("project-1", { dormitorios: 2, banos: 1 });
+    await client.selectTemplateForFloor("project-1", "floor-0", "res-2bed-1bath-001");
+    await client.processFloorsBatch("project-1");
+    await client.getFloorReview("project-1", "floor-0");
+    await client.getFloorRisk("project-1", "floor-0");
+
+    expect(fetcher).toHaveBeenCalledWith(
+      "http://api.test/api/projects/project-1/floors",
+      expect.objectContaining({ method: "PUT" }),
+    );
+    expect(fetcher).toHaveBeenCalledWith(
+      "http://api.test/api/projects/project-1/floors/source",
+      expect.objectContaining({ method: "PATCH" }),
+    );
+    expect(fetcher).toHaveBeenCalledWith(
+      "http://api.test/api/projects/project-1/template-floorplans?dormitorios=2&banos=1",
+      expect.any(Object),
+    );
+    expect(fetcher).toHaveBeenCalledWith(
+      "http://api.test/api/projects/project-1/floors/floor-0/template-floorplan",
+      expect.objectContaining({ method: "POST" }),
+    );
+    expect(fetcher).toHaveBeenCalledWith(
+      "http://api.test/api/projects/project-1/floors/process-batch",
+      expect.objectContaining({ method: "POST" }),
+    );
+    expect(fetcher).toHaveBeenCalledWith(
+      "http://api.test/api/projects/project-1/floors/floor-0/review",
+      expect.any(Object),
+    );
+    expect(fetcher).toHaveBeenCalledWith(
+      "http://api.test/api/projects/project-1/floors/floor-0/risk",
+      expect.any(Object),
+    );
+  });
 });

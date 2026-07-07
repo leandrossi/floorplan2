@@ -133,11 +133,34 @@ def get_planner_run_service(
     return PlannerRunService(orchestrator, project_service)
 
 
+def get_floor_service() -> FloorService:
+    from app.services.floor_service import FloorService
+
+    return FloorService()
+
+
 def get_drawn_floorplan_service(
     orchestrator: PlannerOrchestrator = Depends(get_planner_orchestrator),
     project_service: ProjectService = Depends(get_project_service),
+    floor_service: FloorService = Depends(get_floor_service),
 ) -> DrawnFloorplanService:
-    return DrawnFloorplanService(orchestrator, project_service)
+    return DrawnFloorplanService(orchestrator, project_service, floor_service)
+
+
+def get_floor_batch_service(
+    floor_service: FloorService = Depends(get_floor_service),
+    planner_runs: PlannerRunService = Depends(get_planner_run_service),
+) -> FloorBatchService:
+    from app.services.floor_batch_service import FloorBatchService
+    from app.services.template_floorplan_service import TemplateFloorplanService
+
+    return FloorBatchService(floor_service, planner_runs, TemplateFloorplanService())
+
+
+def get_template_import_service() -> FloorplanTemplateImportService:
+    from app.services.floorplan_template_import_service import FloorplanTemplateImportService
+
+    return FloorplanTemplateImportService()
 
 
 def get_event_service() -> EventService:
@@ -198,6 +221,15 @@ def get_llm_adapter() -> LlmAdapter | None:
     if not settings.openai_api_key:
         return None
     return OpenAiLlmAdapter(settings.openai_api_key)
+
+
+def get_generated_floorplan_service(
+    upload_service: UploadService = Depends(get_upload_service),
+    floor_service: FloorService = Depends(get_floor_service),
+) -> GeneratedFloorplanService:
+    from app.services.generated_floorplan_service import GeneratedFloorplanService
+
+    return GeneratedFloorplanService(upload_service, floor_service)
 
 
 def get_assistant_service(

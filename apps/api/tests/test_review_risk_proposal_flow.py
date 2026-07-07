@@ -61,7 +61,10 @@ def test_review_approval_blocked_without_required_markers(client) -> None:
     loaded_body = loaded.json()
     assert loaded_body["planner_run_id"] == run_id
     assert loaded_body["status"] == "draft"
-    assert loaded_body["validation"]["approval_allowed"] is False
+    assert loaded_body["main_entry_json"] is None
+    assert loaded_body["alarm_panel_location_json"] is None
+    assert loaded_body["validation"]["approval_allowed"] is True
+    assert "Main entry marker is required." not in loaded_body["validation"]["blocking_errors"]
 
     blocked = client.post(f"/api/projects/{project_id}/review/approve")
     assert blocked.status_code == 409

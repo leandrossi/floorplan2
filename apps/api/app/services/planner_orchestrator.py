@@ -161,6 +161,7 @@ class PlannerOrchestrator:
         struct_patch: list[dict[str, int]],
         main_entry: list[int] | None,
         electric_board: list[int] | None,
+        require_markers: bool = True,
     ) -> ReviewApprovalResult:
         if self._approve_review_fn is not None:
             return self._approve_review_fn(
@@ -169,6 +170,7 @@ class PlannerOrchestrator:
                 struct_patch=struct_patch,
                 main_entry=main_entry,
                 electric_board=electric_board,
+                require_markers=require_markers,
             )
 
         _ensure_planner_path()
@@ -182,6 +184,7 @@ class PlannerOrchestrator:
                 struct_patch=struct_patch,
                 main_entry=main_entry,
                 electric_board=electric_board,
+                require_markers=require_markers,
             )
         )
 

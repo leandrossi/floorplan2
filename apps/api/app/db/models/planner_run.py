@@ -18,6 +18,12 @@ class PlannerRun(Base):
         nullable=False,
         index=True,
     )
+    project_floor_id: Mapped[uuid.UUID | None] = mapped_column(
+        UUID(as_uuid=True),
+        ForeignKey("project_floors.id", ondelete="SET NULL"),
+        nullable=True,
+        index=True,
+    )
     floorplan_upload_id: Mapped[uuid.UUID] = mapped_column(
         UUID(as_uuid=True),
         ForeignKey("floorplan_uploads.id", ondelete="CASCADE"),

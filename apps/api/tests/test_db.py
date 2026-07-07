@@ -31,6 +31,8 @@ def test_metadata_contains_foundational_tables() -> None:
         "projects",
         "events",
         "floorplan_uploads",
+        "floorplan_templates",
+        "project_floors",
         "planner_runs",
         "artifacts",
         "reviews",

@@ -44,7 +44,9 @@ export function stepForProject(project: Project): JourneyStep {
     return currentStep;
   }
   if (project.status === "review") return "plan-validation";
-  if (project.status === "processing" || project.latest_planner_run) return "plan-validation";
+  if (project.status === "processing") return "plan-validation";
+  if (project.floors.length > 0) return "upload";
+  if (project.latest_planner_run) return "plan-validation";
   if (project.status === "uploaded" || project.active_upload) return "plan-validation";
   if (project.status === "qualified" || currentStep === "upload") return "upload";
   if (currentStep === "qualification") return "qualification";

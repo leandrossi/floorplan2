@@ -1,6 +1,12 @@
 from __future__ import annotations
 
+import base64
+import json
+import sys
 from collections.abc import Generator
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).parent))
 
 import pytest
 from fastapi.testclient import TestClient
@@ -63,10 +69,32 @@ def fake_orchestrator() -> PlannerOrchestrator:
             )
 
     def _fake_run(*, workspace, upload_path, progress_cb=None) -> PlannerRunOutcome:
+        review_dir = Path(workspace.review_dir)
+        review_dir.mkdir(parents=True, exist_ok=True)
+        bundle_path = review_dir / "review_bundle.json"
+        preview_path = review_dir / "floor_like_preview.png"
+        bundle_path.write_text(
+            json.dumps(
+                {
+                    "version": 1,
+                    "grid_shape": [1, 1],
+                    "cell_size_m": 0.05,
+                    "struct": [[0]],
+                    "rooms": [[0]],
+                    "rooms_inferred": [[0]],
+                }
+            ),
+            encoding="utf-8",
+        )
+        preview_path.write_bytes(
+            base64.b64decode(
+                "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+/p9sAAAAASUVORK5CYII="
+            )
+        )
         return PlannerRunOutcome(
             status="succeeded",
-            review_bundle_path=f"{workspace.review_dir}/review_bundle.json",
-            review_preview_path=f"{workspace.review_dir}/floor_like_preview.png",
+            review_bundle_path=str(bundle_path),
+            review_preview_path=str(preview_path),
             roboflow_json_path=None,
         )
 
@@ -104,13 +132,14 @@ def fake_orchestrator() -> PlannerOrchestrator:
         struct_patch,
         main_entry,
         electric_board,
+        require_markers=True,
     ) -> ReviewApprovalResult:
         validation = _fake_validate(
             review_bundle_path=review_bundle_path,
             struct_patch=struct_patch,
             main_entry=main_entry,
             electric_board=electric_board,
-            require_markers=True,
+            require_markers=require_markers,
         )
         if validation.blocking_errors:
             return ReviewApprovalResult(

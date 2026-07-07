@@ -72,6 +72,19 @@ class Settings(BaseSettings):
     assistant_enabled: bool = Field(default=True, alias="ASSISTANT_ENABLED")
     assistant_rate_limit_per_hour: int = Field(default=20, alias="ASSISTANT_RATE_LIMIT_PER_HOUR")
     assistant_config_cache_seconds: int = Field(default=60, alias="ASSISTANT_CONFIG_CACHE_SECONDS")
+    floorplan_gen_candidate_ttl_hours: int = Field(default=24, alias="FLOORPLAN_GEN_CANDIDATE_TTL_HOURS")
+    cubicasa_data_root: Path = Field(
+        default=Path(".data/cubicasa5k/cubicasa5k"),
+        alias="CUBICASA_DATA_ROOT",
+    )
+    cubicasa_search_limit: int = Field(default=10, alias="CUBICASA_SEARCH_LIMIT")
+
+    @property
+    def resolved_cubicasa_data_root(self) -> Path:
+        root = Path(self.cubicasa_data_root)
+        if not root.is_absolute():
+            root = _REPO_ROOT / root
+        return root.resolve()
 
     @property
     def max_upload_bytes(self) -> int:

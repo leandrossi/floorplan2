@@ -13,6 +13,11 @@ const baseProject: Project = {
   active_upload: null,
   latest_planner_run: null,
   available_artifacts: [],
+  floor_count: 1,
+  global_source_type: null,
+  main_floor_index: 0,
+  floors: [],
+  active_floor_id: null,
 };
 
 describe("stepForProject", () => {
@@ -28,6 +33,62 @@ describe("stepForProject", () => {
     );
     expect(stepForProject({ ...baseProject, status: "checkout_started" })).toBe("checkout");
     expect(stepForProject({ ...baseProject, status: "paid" })).toBe("confirmation");
+  });
+
+  it("keeps partial multi-floor uploads on the upload step even when the API exposes active_upload", () => {
+    const partialMultifloor: Project = {
+      ...baseProject,
+      status: "qualified",
+      current_step: "upload",
+      floor_count: 2,
+      global_source_type: "upload",
+      active_floor_id: "floor-0",
+      active_upload: {
+        floorplan_upload_id: "upload-floor-1",
+        validation_status: "valid",
+        original_filename: "floor-1.png",
+        file_size_bytes: 128,
+        mime_type: "image/png",
+        source_url: "/api/storage/projects/project-1/uploads/upload-floor-1/floor-1.png",
+        preview_url: "/api/storage/projects/project-1/uploads/upload-floor-1/preview.png",
+      },
+      floors: [
+        {
+          floor_id: "floor-0",
+          floor_index: 0,
+          label: "Planta baja",
+          source_type: "upload",
+          status: "pending_source",
+          is_main_floor: true,
+          template_id: null,
+          active_upload: null,
+          latest_planner_run: null,
+          review_id: null,
+        },
+        {
+          floor_id: "floor-1",
+          floor_index: 1,
+          label: "Planta 1",
+          source_type: "upload",
+          status: "source_configured",
+          is_main_floor: false,
+          template_id: null,
+          active_upload: {
+            floorplan_upload_id: "upload-floor-1",
+            validation_status: "valid",
+            original_filename: "floor-1.png",
+            file_size_bytes: 128,
+            mime_type: "image/png",
+            source_url: "/api/storage/projects/project-1/uploads/upload-floor-1/floor-1.png",
+            preview_url: "/api/storage/projects/project-1/uploads/upload-floor-1/preview.png",
+          },
+          latest_planner_run: null,
+          review_id: null,
+        },
+      ],
+    };
+
+    expect(stepForProject(partialMultifloor)).toBe("upload");
   });
 
   it("includes canonical review substages in order while keeping the legacy board alias", () => {

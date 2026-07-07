@@ -29,6 +29,11 @@ const baseProject: Project = {
   active_upload: null,
   latest_planner_run: null,
   available_artifacts: [],
+  floor_count: 1,
+  global_source_type: null,
+  main_floor_index: 0,
+  floors: [],
+  active_floor_id: null,
 };
 
 describe("LegacyPlanRedirect", () => {

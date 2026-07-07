@@ -29,9 +29,11 @@ class ArtifactService:
         mime_type: str | None = None,
         checksum_sha256: str | None = None,
         metadata_json: dict[str, Any] | None = None,
+        project_floor_id: uuid.UUID | None = None,
     ) -> Artifact:
         row = Artifact(
             project_id=project_id,
+            project_floor_id=project_floor_id,
             planner_run_id=planner_run_id,
             kind=kind,
             storage_uri=storage_uri,

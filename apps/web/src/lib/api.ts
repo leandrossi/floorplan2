@@ -15,6 +15,7 @@ import type {
   Order,
   CanvasPreset,
   DrawnFloorplanGridResponse,
+  FloorRiskEntry,
   PlannerRun,
   Project,
   ProposalList,
@@ -94,6 +95,94 @@ export class ApiClient {
     });
   }
 
+  setupFloors(
+    projectId: UUID,
+    body: { floor_count: number; main_floor_index?: number },
+    access: RequestAccess = {},
+  ): Promise<{ floor_count: number; global_source_type: string | null; main_floor_index: number; floors: Project["floors"] }> {
+    return this.request(`/projects/${projectId}/floors`, {
+      method: "PUT",
+      json: body,
+      headers: accessHeaders(access),
+    });
+  }
+
+  setGlobalFloorSource(projectId: UUID, sourceType: string, access: RequestAccess = {}) {
+    return this.request<{ floor_count: number; global_source_type: string | null; main_floor_index: number; floors: Project["floors"] }>(
+      `/projects/${projectId}/floors/source`,
+      {
+        method: "PATCH",
+        json: { source_type: sourceType },
+        headers: accessHeaders(access),
+      },
+    );
+  }
+
+  uploadFloorplanForFloor(projectId: UUID, floorId: UUID, file: File, access: RequestAccess = {}) {
+    const form = new FormData();
+    form.append("file", file);
+    return this.request<Project["active_upload"]>(`/projects/${projectId}/floors/${floorId}/floorplan-uploads`, {
+      method: "POST",
+      body: form,
+      headers: accessHeaders(access),
+    });
+  }
+
+  searchTemplateFloorplans(projectId: UUID, counts: Record<string, number>, access: RequestAccess = {}) {
+    const params = new URLSearchParams();
+    for (const [key, value] of Object.entries(counts)) params.set(key, String(value));
+    return this.request<import("./types").TemplateSearchResponse>(
+      `/projects/${projectId}/template-floorplans?${params.toString()}`,
+      { headers: accessHeaders(access) },
+    );
+  }
+
+  selectTemplateForFloor(projectId: UUID, floorId: UUID, templateId: string, access: RequestAccess = {}) {
+    return this.request<Project["floors"][number]>(`/projects/${projectId}/floors/${floorId}/template-floorplan`, {
+      method: "POST",
+      json: { template_id: templateId },
+      headers: accessHeaders(access),
+    });
+  }
+
+  searchFloorplanForFloor(
+    projectId: UUID,
+    floorId: UUID,
+    body: import("./types").GeneratedFloorplanSearchRequest,
+    access: RequestAccess = {},
+  ) {
+    return this.request<import("./types").GeneratedFloorplanSearchResponse>(
+      `/projects/${projectId}/floors/${floorId}/generated-floorplans`,
+      {
+        method: "POST",
+        json: body,
+        headers: accessHeaders(access),
+      },
+    );
+  }
+
+  selectGeneratedFloorplan(
+    projectId: UUID,
+    floorId: UUID,
+    candidateId: UUID,
+    access: RequestAccess = {},
+  ) {
+    return this.request<Project["active_upload"]>(
+      `/projects/${projectId}/floors/${floorId}/generated-floorplans/${candidateId}/select`,
+      {
+        method: "POST",
+        headers: accessHeaders(access),
+      },
+    );
+  }
+
+  processFloorsBatch(projectId: UUID, access: RequestAccess = {}): Promise<Project> {
+    return this.request<Project>(`/projects/${projectId}/floors/process-batch`, {
+      method: "POST",
+      headers: accessHeaders(access),
+    });
+  }
+
   uploadFloorplan(projectId: UUID, file: File, access: RequestAccess = {}): Promise<Project["active_upload"]> {
     const form = new FormData();
     form.append("file", file);
@@ -140,6 +229,35 @@ export class ApiClient {
     });
   }
 
+  createDrawnFloorplanForFloor(
+    projectId: UUID,
+    floorId: UUID,
+    canvasPreset: CanvasPreset,
+    access: RequestAccess = {},
+  ): Promise<Project["floors"][number]> {
+    return this.request<Project["floors"][number]>(`/projects/${projectId}/floors/${floorId}/drawn-floorplan`, {
+      method: "POST",
+      json: { canvas_preset: canvasPreset },
+      headers: accessHeaders(access),
+    });
+  }
+
+  saveDrawnFloorplanGridForFloor(
+    projectId: UUID,
+    floorId: UUID,
+    struct: number[][],
+    access: RequestAccess = {},
+  ): Promise<DrawnFloorplanGridResponse> {
+    return this.request<DrawnFloorplanGridResponse>(
+      `/projects/${projectId}/floors/${floorId}/drawn-floorplan/grid`,
+      {
+        method: "PUT",
+        json: { struct },
+        headers: accessHeaders(access),
+      },
+    );
+  }
+
   getPlannerRun(plannerRunId: UUID, access: RequestAccess = {}): Promise<PlannerRun> {
     return this.request<PlannerRun>(`/planner-runs/${plannerRunId}`, {
       headers: accessHeaders(access),
@@ -178,6 +296,49 @@ export class ApiClient {
   approveReview(projectId: UUID, access: RequestAccess = {}): Promise<Review> {
     return this.request<Review>(`/projects/${projectId}/review/approve`, {
       method: "POST",
+      headers: accessHeaders(access),
+    });
+  }
+
+  getFloorReview(projectId: UUID, floorId: UUID, access: RequestAccess = {}, stage?: string): Promise<Review> {
+    const query = stage ? `?stage=${encodeURIComponent(stage)}` : "";
+    return this.request<Review>(`/projects/${projectId}/floors/${floorId}/review${query}`, {
+      headers: accessHeaders(access),
+    });
+  }
+
+  saveFloorReviewMarkers(
+    projectId: UUID,
+    floorId: UUID,
+    body: {
+      main_entry_json?: number[] | null;
+      alarm_panel_location_json?: number[] | null;
+      electric_board_json?: number[] | null;
+      alarm_panel_criteria_json?: Record<string, unknown> | null;
+      room_names_json?: Array<Record<string, unknown>> | null;
+      current_step?: string | null;
+      struct_patch_json?: Array<Record<string, number>>;
+    },
+    access: RequestAccess = {},
+  ): Promise<Review> {
+    const json: JsonBody = { ...body };
+    if ("struct_patch_json" in body) json.struct_patch_json = body.struct_patch_json ?? [];
+    return this.request<Review>(`/projects/${projectId}/floors/${floorId}/review`, {
+      method: "PATCH",
+      json,
+      headers: accessHeaders(access),
+    });
+  }
+
+  approveFloorReview(projectId: UUID, floorId: UUID, access: RequestAccess = {}): Promise<Review> {
+    return this.request<Review>(`/projects/${projectId}/floors/${floorId}/review/approve`, {
+      method: "POST",
+      headers: accessHeaders(access),
+    });
+  }
+
+  getFloorRisk(projectId: UUID, floorId: UUID, access: RequestAccess = {}): Promise<FloorRiskEntry> {
+    return this.request<FloorRiskEntry>(`/projects/${projectId}/floors/${floorId}/risk`, {
       headers: accessHeaders(access),
     });
   }
@@ -541,6 +702,15 @@ export class ApiClient {
       method: options.method ?? "GET",
       headers,
       body: options.json ? JSON.stringify(options.json) : options.body,
+    }).catch((error: unknown) => {
+      if (error instanceof TypeError) {
+        throw new ApiError(
+          "No se pudo conectar con el servidor. Verificá que la API esté corriendo y reintentá.",
+          0,
+          error,
+        );
+      }
+      throw error;
     });
 
     if (!response.ok) {

@@ -112,12 +112,14 @@ class ReviewService:
         struct_patch: list[dict[str, int]],
         main_entry: list[int] | None,
         electric_board: list[int] | None,
+        require_markers: bool = True,
     ) -> ReviewResult:
         validation = self.build_validation_state(
             bundle_path=bundle_path,
             struct_patch=struct_patch,
             main_entry=main_entry,
             electric_board=electric_board,
+            require_markers=require_markers,
         )
         bundle: ReviewBundleData = validation["bundle"]
         if validation["blocking_errors"]:

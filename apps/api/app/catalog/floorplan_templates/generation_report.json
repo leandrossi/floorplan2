@@ -1,0 +1,15 @@
+{
+  "generator_version": "realistic-v1",
+  "catalog_strategy": "tiered_realistic",
+  "profiles_expected": 720,
+  "tier1_profiles": 176,
+  "templates_valid": 3600,
+  "templates_expected_full_coverage": 3600,
+  "profiles_with_shortfall": [],
+  "long_tail_gaps": [],
+  "layout_approach_counts": {
+    "module": 120,
+    "graph_first": 3480
+  },
+  "duration_seconds": 103.048
+}

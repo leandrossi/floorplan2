@@ -36,3 +36,13 @@ Thumbs.db
 
 # Cursor IDE (local plans / debug logs)
 .cursor/
+# Local/cloud runtime data. CubiCasa is stored in Cloudflare R2 and
+# bootstrapped into these directories; never commit the dataset to Git.
+.data/
+.cloud-data/
+test-results/
+apps/web/test-results/
+home-after-mcp-ready.png
+.codex/
+**/.generation_tmp/
+**/.review_tmp/

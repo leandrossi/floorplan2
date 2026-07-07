@@ -1,0 +1,602 @@
+{
+  "profiles_tested": 12,
+  "variants_per_profile": 5,
+  "recommended_approach": "graph_first",
+  "legacy_box_wins": 0,
+  "approach_wins_by_profile": {
+    "module": 2,
+    "graph_first": 10
+  },
+  "approach_visual_pass_counts": {
+    "module": 20,
+    "graph_first": 54,
+    "box_legacy": 11
+  },
+  "profile_reports": [
+    {
+      "profile_id": "studio",
+      "profile_slug": "proc-studio-1bath-nok",
+      "tier": "tier1",
+      "environment_counts": {
+        "dormitorios": 0,
+        "banos": 1,
+        "cocina": 0,
+        "living_comedor": 1,
+        "lavadero": 0,
+        "cochera": 0,
+        "oficina_escritorio": 0,
+        "otros": 0
+      },
+      "candidates_found": 36,
+      "variants_selected": 5,
+      "winner_approach": "module",
+      "approach_breakdown": {
+        "module": 5
+      },
+      "top_scores": [
+        {
+          "approach": "module",
+          "visual_score": 1.0,
+          "visual_passed": true
+        },
+        {
+          "approach": "module",
+          "visual_score": 1.0,
+          "visual_passed": true
+        },
+        {
+          "approach": "module",
+          "visual_score": 1.0,
+          "visual_passed": true
+        },
+        {
+          "approach": "module",
+          "visual_score": 1.0,
+          "visual_passed": true
+        },
+        {
+          "approach": "module",
+          "visual_score": 1.0,
+          "visual_passed": true
+        }
+      ]
+    },
+    {
+      "profile_id": "1bed-basic",
+      "profile_slug": "proc-1bed-1bath",
+      "tier": "tier1",
+      "environment_counts": {
+        "dormitorios": 1,
+        "banos": 1,
+        "cocina": 1,
+        "living_comedor": 1,
+        "lavadero": 0,
+        "cochera": 0,
+        "oficina_escritorio": 0,
+        "otros": 0
+      },
+      "candidates_found": 32,
+      "variants_selected": 5,
+      "winner_approach": "graph_first",
+      "approach_breakdown": {
+        "graph_first": 4,
+        "box_legacy": 1
+      },
+      "top_scores": [
+        {
+          "approach": "graph_first",
+          "visual_score": 1.0,
+          "visual_passed": true
+        },
+        {
+          "approach": "graph_first",
+          "visual_score": 1.0,
+          "visual_passed": true
+        },
+        {
+          "approach": "graph_first",
+          "visual_score": 1.0,
+          "visual_passed": true
+        },
+        {
+          "approach": "graph_first",
+          "visual_score": 1.0,
+          "visual_passed": true
+        },
+        {
+          "approach": "box_legacy",
+          "visual_score": 0.8571428571428571,
+          "visual_passed": false
+        }
+      ]
+    },
+    {
+      "profile_id": "2bed-basic",
+      "profile_slug": "proc-2bed-1bath",
+      "tier": "tier1",
+      "environment_counts": {
+        "dormitorios": 2,
+        "banos": 1,
+        "cocina": 1,
+        "living_comedor": 1,
+        "lavadero": 0,
+        "cochera": 0,
+        "oficina_escritorio": 0,
+        "otros": 0
+      },
+      "candidates_found": 32,
+      "variants_selected": 5,
+      "winner_approach": "graph_first",
+      "approach_breakdown": {
+        "graph_first": 4,
+        "box_legacy": 1
+      },
+      "top_scores": [
+        {
+          "approach": "graph_first",
+          "visual_score": 1.0,
+          "visual_passed": true
+        },
+        {
+          "approach": "graph_first",
+          "visual_score": 1.0,
+          "visual_passed": true
+        },
+        {
+          "approach": "graph_first",
+          "visual_score": 1.0,
+          "visual_passed": true
+        },
+        {
+          "approach": "graph_first",
+          "visual_score": 1.0,
+          "visual_passed": true
+        },
+        {
+          "approach": "box_legacy",
+          "visual_score": 0.8571428571428571,
+          "visual_passed": false
+        }
+      ]
+    },
+    {
+      "profile_id": "3bed-family",
+      "profile_slug": "proc-3bed-2bath",
+      "tier": "tier1",
+      "environment_counts": {
+        "dormitorios": 3,
+        "banos": 2,
+        "cocina": 1,
+        "living_comedor": 1,
+        "lavadero": 0,
+        "cochera": 0,
+        "oficina_escritorio": 0,
+        "otros": 0
+      },
+      "candidates_found": 24,
+      "variants_selected": 5,
+      "winner_approach": "graph_first",
+      "approach_breakdown": {
+        "graph_first": 4,
+        "box_legacy": 1
+      },
+      "top_scores": [
+        {
+          "approach": "graph_first",
+          "visual_score": 1.0,
+          "visual_passed": true
+        },
+        {
+          "approach": "graph_first",
+          "visual_score": 1.0,
+          "visual_passed": true
+        },
+        {
+          "approach": "graph_first",
+          "visual_score": 1.0,
+          "visual_passed": true
+        },
+        {
+          "approach": "graph_first",
+          "visual_score": 1.0,
+          "visual_passed": true
+        },
+        {
+          "approach": "box_legacy",
+          "visual_score": 0.8571428571428571,
+          "visual_passed": false
+        }
+      ]
+    },
+    {
+      "profile_id": "4bed-large",
+      "profile_slug": "proc-4bed-2bath",
+      "tier": "tier1",
+      "environment_counts": {
+        "dormitorios": 4,
+        "banos": 2,
+        "cocina": 1,
+        "living_comedor": 1,
+        "lavadero": 0,
+        "cochera": 0,
+        "oficina_escritorio": 0,
+        "otros": 0
+      },
+      "candidates_found": 24,
+      "variants_selected": 5,
+      "winner_approach": "graph_first",
+      "approach_breakdown": {
+        "graph_first": 5
+      },
+      "top_scores": [
+        {
+          "approach": "graph_first",
+          "visual_score": 1.0,
+          "visual_passed": true
+        },
+        {
+          "approach": "graph_first",
+          "visual_score": 1.0,
+          "visual_passed": true
+        },
+        {
+          "approach": "graph_first",
+          "visual_score": 1.0,
+          "visual_passed": true
+        },
+        {
+          "approach": "graph_first",
+          "visual_score": 1.0,
+          "visual_passed": true
+        },
+        {
+          "approach": "graph_first",
+          "visual_score": 1.0,
+          "visual_passed": true
+        }
+      ]
+    },
+    {
+      "profile_id": "2bed-lavadero",
+      "profile_slug": "proc-2bed-1bath-lav",
+      "tier": "tier1",
+      "environment_counts": {
+        "dormitorios": 2,
+        "banos": 1,
+        "cocina": 1,
+        "living_comedor": 1,
+        "lavadero": 1,
+        "cochera": 0,
+        "oficina_escritorio": 0,
+        "otros": 0
+      },
+      "candidates_found": 24,
+      "variants_selected": 5,
+      "winner_approach": "graph_first",
+      "approach_breakdown": {
+        "graph_first": 4,
+        "box_legacy": 1
+      },
+      "top_scores": [
+        {
+          "approach": "graph_first",
+          "visual_score": 1.0,
+          "visual_passed": true
+        },
+        {
+          "approach": "graph_first",
+          "visual_score": 1.0,
+          "visual_passed": true
+        },
+        {
+          "approach": "graph_first",
+          "visual_score": 1.0,
+          "visual_passed": true
+        },
+        {
+          "approach": "graph_first",
+          "visual_score": 1.0,
+          "visual_passed": true
+        },
+        {
+          "approach": "box_legacy",
+          "visual_score": 0.8571428571428571,
+          "visual_passed": false
+        }
+      ]
+    },
+    {
+      "profile_id": "2bed-cochera",
+      "profile_slug": "proc-2bed-1bath-coch",
+      "tier": "tier1",
+      "environment_counts": {
+        "dormitorios": 2,
+        "banos": 1,
+        "cocina": 1,
+        "living_comedor": 1,
+        "lavadero": 0,
+        "cochera": 1,
+        "oficina_escritorio": 0,
+        "otros": 0
+      },
+      "candidates_found": 24,
+      "variants_selected": 5,
+      "winner_approach": "graph_first",
+      "approach_breakdown": {
+        "graph_first": 4,
+        "box_legacy": 1
+      },
+      "top_scores": [
+        {
+          "approach": "graph_first",
+          "visual_score": 1.0,
+          "visual_passed": true
+        },
+        {
+          "approach": "graph_first",
+          "visual_score": 1.0,
+          "visual_passed": true
+        },
+        {
+          "approach": "graph_first",
+          "visual_score": 1.0,
+          "visual_passed": true
+        },
+        {
+          "approach": "graph_first",
+          "visual_score": 1.0,
+          "visual_passed": true
+        },
+        {
+          "approach": "box_legacy",
+          "visual_score": 0.8571428571428571,
+          "visual_passed": false
+        }
+      ]
+    },
+    {
+      "profile_id": "2bed-oficina",
+      "profile_slug": "proc-2bed-1bath-ofic",
+      "tier": "tier1",
+      "environment_counts": {
+        "dormitorios": 2,
+        "banos": 1,
+        "cocina": 1,
+        "living_comedor": 1,
+        "lavadero": 0,
+        "cochera": 0,
+        "oficina_escritorio": 1,
+        "otros": 0
+      },
+      "candidates_found": 24,
+      "variants_selected": 5,
+      "winner_approach": "graph_first",
+      "approach_breakdown": {
+        "graph_first": 4,
+        "box_legacy": 1
+      },
+      "top_scores": [
+        {
+          "approach": "graph_first",
+          "visual_score": 1.0,
+          "visual_passed": true
+        },
+        {
+          "approach": "graph_first",
+          "visual_score": 1.0,
+          "visual_passed": true
+        },
+        {
+          "approach": "graph_first",
+          "visual_score": 1.0,
+          "visual_passed": true
+        },
+        {
+          "approach": "graph_first",
+          "visual_score": 1.0,
+          "visual_passed": true
+        },
+        {
+          "approach": "box_legacy",
+          "visual_score": 0.8571428571428571,
+          "visual_passed": false
+        }
+      ]
+    },
+    {
+      "profile_id": "1bed-otros2",
+      "profile_slug": "proc-1bed-1bath-o2",
+      "tier": "long_tail",
+      "environment_counts": {
+        "dormitorios": 1,
+        "banos": 1,
+        "cocina": 1,
+        "living_comedor": 1,
+        "lavadero": 0,
+        "cochera": 0,
+        "oficina_escritorio": 0,
+        "otros": 2
+      },
+      "candidates_found": 24,
+      "variants_selected": 5,
+      "winner_approach": "graph_first",
+      "approach_breakdown": {
+        "graph_first": 4,
+        "box_legacy": 1
+      },
+      "top_scores": [
+        {
+          "approach": "graph_first",
+          "visual_score": 1.0,
+          "visual_passed": true
+        },
+        {
+          "approach": "graph_first",
+          "visual_score": 1.0,
+          "visual_passed": true
+        },
+        {
+          "approach": "graph_first",
+          "visual_score": 1.0,
+          "visual_passed": true
+        },
+        {
+          "approach": "graph_first",
+          "visual_score": 1.0,
+          "visual_passed": true
+        },
+        {
+          "approach": "box_legacy",
+          "visual_score": 0.8571428571428571,
+          "visual_passed": false
+        }
+      ]
+    },
+    {
+      "profile_id": "3bed-3bath",
+      "profile_slug": "proc-3bed-3bath",
+      "tier": "long_tail",
+      "environment_counts": {
+        "dormitorios": 3,
+        "banos": 3,
+        "cocina": 1,
+        "living_comedor": 1,
+        "lavadero": 0,
+        "cochera": 0,
+        "oficina_escritorio": 0,
+        "otros": 0
+      },
+      "candidates_found": 24,
+      "variants_selected": 5,
+      "winner_approach": "graph_first",
+      "approach_breakdown": {
+        "graph_first": 4,
+        "box_legacy": 1
+      },
+      "top_scores": [
+        {
+          "approach": "graph_first",
+          "visual_score": 1.0,
+          "visual_passed": true
+        },
+        {
+          "approach": "graph_first",
+          "visual_score": 1.0,
+          "visual_passed": true
+        },
+        {
+          "approach": "graph_first",
+          "visual_score": 1.0,
+          "visual_passed": true
+        },
+        {
+          "approach": "graph_first",
+          "visual_score": 1.0,
+          "visual_passed": true
+        },
+        {
+          "approach": "box_legacy",
+          "visual_score": 0.8571428571428571,
+          "visual_passed": false
+        }
+      ]
+    },
+    {
+      "profile_id": "studio-lav-coch",
+      "profile_slug": "proc-studio-1bath-nok-lav-coch",
+      "tier": "long_tail",
+      "environment_counts": {
+        "dormitorios": 0,
+        "banos": 1,
+        "cocina": 0,
+        "living_comedor": 1,
+        "lavadero": 1,
+        "cochera": 1,
+        "oficina_escritorio": 0,
+        "otros": 0
+      },
+      "candidates_found": 36,
+      "variants_selected": 5,
+      "winner_approach": "module",
+      "approach_breakdown": {
+        "module": 5
+      },
+      "top_scores": [
+        {
+          "approach": "module",
+          "visual_score": 1.0,
+          "visual_passed": true
+        },
+        {
+          "approach": "module",
+          "visual_score": 1.0,
+          "visual_passed": true
+        },
+        {
+          "approach": "module",
+          "visual_score": 1.0,
+          "visual_passed": true
+        },
+        {
+          "approach": "module",
+          "visual_score": 1.0,
+          "visual_passed": true
+        },
+        {
+          "approach": "module",
+          "visual_score": 1.0,
+          "visual_passed": true
+        }
+      ]
+    },
+    {
+      "profile_id": "2bed-full",
+      "profile_slug": "proc-2bed-2bath-lav-coch-ofic",
+      "tier": "long_tail",
+      "environment_counts": {
+        "dormitorios": 2,
+        "banos": 2,
+        "cocina": 1,
+        "living_comedor": 1,
+        "lavadero": 1,
+        "cochera": 1,
+        "oficina_escritorio": 1,
+        "otros": 0
+      },
+      "candidates_found": 24,
+      "variants_selected": 5,
+      "winner_approach": "graph_first",
+      "approach_breakdown": {
+        "graph_first": 5
+      },
+      "top_scores": [
+        {
+          "approach": "graph_first",
+          "visual_score": 1.0,
+          "visual_passed": true
+        },
+        {
+          "approach": "graph_first",
+          "visual_score": 1.0,
+          "visual_passed": true
+        },
+        {
+          "approach": "graph_first",
+          "visual_score": 1.0,
+          "visual_passed": true
+        },
+        {
+          "approach": "graph_first",
+          "visual_score": 1.0,
+          "visual_passed": true
+        },
+        {
+          "approach": "graph_first",
+          "visual_score": 1.0,
+          "visual_passed": true
+        }
+      ]
+    }
+  ],
+  "decision_rationale": "Prefer module when it covers the profile with highest visual scores; otherwise graph_first for circulation and shared-wall doors; use ResPlan when source available and valid; deprecate box_legacy for customer-facing catalog."
+}

@@ -1,0 +1,136 @@
+{
+  "plans": [
+    {
+      "id": "plan-a",
+      "preview_image": "previews/plan-a.png",
+      "geometry": {
+        "living": {
+          "type": "Polygon",
+          "coordinates": [[[10, 10], [55, 10], [55, 45], [10, 45], [10, 10]]]
+        },
+        "kitchen": {
+          "type": "Polygon",
+          "coordinates": [[[55, 10], [80, 10], [80, 45], [55, 45], [55, 10]]]
+        },
+        "bedroom": {
+          "type": "Polygon",
+          "coordinates": [[[10, 45], [50, 45], [50, 85], [10, 85], [10, 45]]]
+        },
+        "bathroom": {
+          "type": "Polygon",
+          "coordinates": [[[50, 45], [80, 45], [80, 85], [50, 85], [50, 45]]]
+        },
+        "wall": {
+          "type": "Polygon",
+          "coordinates": [[[7, 7], [83, 7], [83, 88], [7, 88], [7, 7]], [[10, 10], [80, 10], [80, 85], [10, 85], [10, 10]]]
+        },
+        "door": {
+          "type": "Polygon",
+          "coordinates": [[[42, 84], [49, 84], [49, 89], [42, 89], [42, 84]]]
+        },
+        "window": {
+          "type": "Polygon",
+          "coordinates": [[[22, 6], [36, 6], [36, 11], [22, 11], [22, 6]]]
+        }
+      }
+    },
+    {
+      "id": "plan-c",
+      "preview_image": "previews/plan-c.png",
+      "geometry": {
+        "living": {
+          "type": "Polygon",
+          "coordinates": [[[12, 12], [52, 12], [52, 46], [12, 46], [12, 12]]]
+        },
+        "kitchen": {
+          "type": "Polygon",
+          "coordinates": [[[52, 12], [82, 12], [82, 46], [52, 46], [52, 12]]]
+        },
+        "bedroom": {
+          "type": "Polygon",
+          "coordinates": [[[12, 46], [48, 46], [48, 86], [12, 86], [12, 46]]]
+        },
+        "bathroom": {
+          "type": "Polygon",
+          "coordinates": [[[48, 46], [82, 46], [82, 86], [48, 86], [48, 46]]]
+        },
+        "wall": {
+          "type": "Polygon",
+          "coordinates": [[[9, 9], [85, 9], [85, 89], [9, 89], [9, 9]], [[12, 12], [82, 12], [82, 86], [12, 86], [12, 12]]]
+        },
+        "door": {
+          "type": "Polygon",
+          "coordinates": [[[56, 85], [63, 85], [63, 90], [56, 90], [56, 85]]]
+        },
+        "window": {
+          "type": "Polygon",
+          "coordinates": [[[26, 8], [42, 8], [42, 13], [26, 13], [26, 8]]]
+        }
+      }
+    },
+    {
+      "id": "plan-b",
+      "preview_image": "previews/plan-b.png",
+      "geometry": {
+        "living": {
+          "type": "Polygon",
+          "coordinates": [[[10, 10], [50, 10], [50, 42], [10, 42], [10, 10]]]
+        },
+        "kitchen": {
+          "type": "Polygon",
+          "coordinates": [[[50, 10], [78, 10], [78, 42], [50, 42], [50, 10]]]
+        },
+        "bedroom": {
+          "type": "Polygon",
+          "coordinates": [[[10, 42], [50, 42], [50, 82], [10, 82], [10, 42]]]
+        },
+        "bathroom": {
+          "type": "Polygon",
+          "coordinates": [[[50, 42], [78, 42], [78, 66], [50, 66], [50, 42]]]
+        },
+        "storage": {
+          "type": "Polygon",
+          "coordinates": [[[50, 66], [78, 66], [78, 82], [50, 82], [50, 66]]]
+        },
+        "wall": {
+          "type": "Polygon",
+          "coordinates": [[[7, 7], [81, 7], [81, 85], [7, 85], [7, 7]], [[10, 10], [78, 10], [78, 82], [10, 82], [10, 10]]]
+        },
+        "door": {
+          "type": "Polygon",
+          "coordinates": [[[32, 81], [39, 81], [39, 86], [32, 86], [32, 81]]]
+        },
+        "window": {
+          "type": "Polygon",
+          "coordinates": [[[18, 6], [32, 6], [32, 11], [18, 11], [18, 6]]]
+        }
+      }
+    },
+    {
+      "id": "plan-missing-preview",
+      "preview_image": "previews/missing.png",
+      "geometry": {
+        "living": {
+          "type": "Polygon",
+          "coordinates": [[[10, 10], [55, 10], [55, 45], [10, 45], [10, 10]]]
+        },
+        "kitchen": {
+          "type": "Polygon",
+          "coordinates": [[[55, 10], [80, 10], [80, 45], [55, 45], [55, 10]]]
+        },
+        "bedroom": {
+          "type": "Polygon",
+          "coordinates": [[[10, 45], [50, 45], [50, 85], [10, 85], [10, 45]]]
+        },
+        "bathroom": {
+          "type": "Polygon",
+          "coordinates": [[[50, 45], [80, 45], [80, 85], [50, 85], [50, 45]]]
+        },
+        "wall": {
+          "type": "Polygon",
+          "coordinates": [[[7, 7], [83, 7], [83, 88], [7, 88], [7, 7]], [[10, 10], [80, 10], [80, 85], [10, 85], [10, 10]]]
+        }
+      }
+    }
+  ]
+}

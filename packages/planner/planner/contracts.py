@@ -67,6 +67,7 @@ class ReviewApprovalRequest:
     struct_patch: list[dict[str, int]]
     main_entry: list[int] | None
     electric_board: list[int] | None
+    require_markers: bool = True
 
 
 @dataclass

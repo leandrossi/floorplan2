@@ -47,6 +47,7 @@ class RoomCandidate(BaseModel):
 class ReviewResponse(BaseModel):
     review_id: UUID | None = None
     project_id: UUID
+    floor_id: UUID | None = None
     planner_run_id: UUID | None = None
     floorplan_source: str = "detected"
     status: str

@@ -52,11 +52,14 @@ class UploadService:
         filename: str,
         raw_bytes: bytes,
         content_type: str | None = None,
+        project_floor_id: uuid.UUID | None = None,
+        update_project_status: bool = True,
     ) -> FloorplanUpload:
         project = self._projects.get(db, project_id)
         safe_name = self._safe_filename(filename)
         row = FloorplanUpload(
             project_id=project_id,
+            project_floor_id=project_floor_id,
             original_filename=safe_name,
             file_size_bytes=len(raw_bytes),
             validation_status="pending",
@@ -109,6 +112,7 @@ class UploadService:
             storage_uri=stored.uri,
             mime_type=mime_type,
             checksum_sha256=checksum,
+            project_floor_id=project_floor_id,
         )
         if row.preview_storage_uri:
             self._artifacts.register(
@@ -118,8 +122,10 @@ class UploadService:
                 kind="upload_preview",
                 storage_uri=row.preview_storage_uri,
                 mime_type=mime_type,
+                project_floor_id=project_floor_id,
             )
 
-        self._projects.set_status(db, project, "uploaded", current_step="processing")
+        if update_project_status:
+            self._projects.set_status(db, project, "uploaded", current_step="processing")
         db.flush()
         return row

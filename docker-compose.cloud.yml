@@ -26,9 +26,10 @@ services:
       CORS_ORIGINS: ${CORS_ORIGINS:-http://localhost:3000}
       LOCAL_STORAGE_ROOT: ${LOCAL_STORAGE_ROOT:-/data/storage}
       APP_WORKSPACES_ROOT: ${APP_WORKSPACES_ROOT:-/data/workspaces}
+      CUBICASA_DATA_ROOT: ${CUBICASA_DATA_ROOT:-/data/cubicasa5k/cubicasa5k}
       STORAGE_PROVIDER: ${STORAGE_PROVIDER:-local}
       S3_ENDPOINT_URL: ${S3_ENDPOINT_URL:-}
-      S3_REGION: ${S3_REGION:-us-east-1}
+      S3_REGION: ${S3_REGION:-auto}
       S3_BUCKET: ${S3_BUCKET:-}
       S3_ACCESS_KEY_ID: ${S3_ACCESS_KEY_ID:-}
       S3_SECRET_ACCESS_KEY: ${S3_SECRET_ACCESS_KEY:-}
@@ -57,11 +58,16 @@ services:
       ASSISTANT_MODEL: ${ASSISTANT_MODEL:-gpt-4o-mini}
       ASSISTANT_ENABLED: ${ASSISTANT_ENABLED:-true}
       ASSISTANT_RATE_LIMIT_PER_HOUR: ${ASSISTANT_RATE_LIMIT_PER_HOUR:-20}
+      FLOORPLAN_IMAGE_MODEL: ${FLOORPLAN_IMAGE_MODEL:-gpt-image-1}
+      FLOORPLAN_IMAGE_SIZE: ${FLOORPLAN_IMAGE_SIZE:-1024x1024}
+      FLOORPLAN_IMAGE_CANDIDATES: ${FLOORPLAN_IMAGE_CANDIDATES:-4}
+      FLOORPLAN_GEN_RATE_LIMIT_PER_HOUR: ${FLOORPLAN_GEN_RATE_LIMIT_PER_HOUR:-10}
+      FLOORPLAN_GEN_CANDIDATE_TTL_HOURS: ${FLOORPLAN_GEN_CANDIDATE_TTL_HOURS:-24}
       PORT: 8000
     ports:
       - "${API_PUBLIC_PORT:-8000}:8000"
     volumes:
-      - floorplan-api-data:/data
+      - ${API_DATA_ROOT:-./.cloud-data/api}:/data
     healthcheck:
       test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health').read()"]
       interval: 30s
@@ -90,4 +96,3 @@ services:
 
 volumes:
   floorplan-postgres:
-  floorplan-api-data:

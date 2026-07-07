@@ -49,6 +49,7 @@ class ReviewPlanner:
             struct_patch=request.struct_patch,
             main_entry=request.main_entry,
             electric_board=request.electric_board,
+            require_markers=request.require_markers,
         )
         return ReviewApprovalResult(
             approved=result.approved,

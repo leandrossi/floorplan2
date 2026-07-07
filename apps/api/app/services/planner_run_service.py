@@ -62,6 +62,8 @@ class PlannerRunService:
         project_id: uuid.UUID,
         floorplan_upload_id: uuid.UUID,
         storage,
+        project_floor_id: uuid.UUID | None = None,
+        update_project_status: bool = True,
     ) -> PlannerRun:
         project = self._projects.get(db, project_id)
         upload = db.get(FloorplanUpload, floorplan_upload_id)
@@ -73,6 +75,7 @@ class PlannerRunService:
         settings = get_settings()
         run = PlannerRun(
             project_id=project_id,
+            project_floor_id=project_floor_id,
             floorplan_upload_id=floorplan_upload_id,
             status="queued",
             phase="queued",
@@ -89,7 +92,8 @@ class PlannerRunService:
         run.phase = "reading_floorplan"
         run.progress = 0.1
         run.started_at = datetime.now(timezone.utc)
-        self._projects.set_status(db, project, "processing", current_step="processing")
+        if update_project_status:
+            self._projects.set_status(db, project, "processing", current_step="processing")
         db.flush()
 
         artifacts = self._artifacts(storage)
@@ -111,7 +115,8 @@ class PlannerRunService:
             run.error_message = error_message
             run.finished_at = datetime.now(timezone.utc)
             run.duration_ms = int((time.perf_counter() - started) * 1000)
-            self._projects.set_status(db, project, "failed", current_step="processing")
+            if update_project_status:
+                self._projects.set_status(db, project, "failed", current_step="processing")
             db.flush()
             return run
 
@@ -122,8 +127,9 @@ class PlannerRunService:
             run.status = "succeeded"
             run.phase = "completed"
             run.progress = 1.0
-            self._register_processing_artifacts(db, artifacts, project_id, run.id, outcome)
-            self._projects.set_status(db, project, "review", current_step="review")
+            self._register_processing_artifacts(db, artifacts, project_id, run.id, outcome, project_floor_id=project_floor_id)
+            if update_project_status:
+                self._projects.set_status(db, project, "review", current_step="review")
         else:
             run.status = "failed"
             run.phase = "failed"
@@ -135,7 +141,8 @@ class PlannerRunService:
             else:
                 run.error_code = outcome.error_code or "processing_failed"
                 run.error_message = public_planner_error_message(run.error_code, None)
-            self._projects.set_status(db, project, "failed", current_step="processing")
+            if update_project_status:
+                self._projects.set_status(db, project, "failed", current_step="processing")
 
         db.flush()
         return run
@@ -147,6 +154,7 @@ class PlannerRunService:
         project_id: uuid.UUID,
         planner_run_id: uuid.UUID,
         outcome: PlannerRunOutcome,
+        project_floor_id: uuid.UUID | None = None,
     ) -> None:
         if outcome.review_bundle_path:
             artifacts.register(
@@ -156,6 +164,7 @@ class PlannerRunService:
                 kind="review_bundle",
                 storage_uri=outcome.review_bundle_path,
                 mime_type="application/json",
+                project_floor_id=project_floor_id,
             )
         if outcome.review_preview_path:
             artifacts.register(
@@ -165,6 +174,7 @@ class PlannerRunService:
                 kind="review_preview",
                 storage_uri=outcome.review_preview_path,
                 mime_type="image/png",
+                project_floor_id=project_floor_id,
             )
         if outcome.roboflow_json_path:
             artifacts.register(
@@ -174,4 +184,5 @@ class PlannerRunService:
                 kind="roboflow_json",
                 storage_uri=outcome.roboflow_json_path,
                 mime_type="application/json",
+                project_floor_id=project_floor_id,
             )

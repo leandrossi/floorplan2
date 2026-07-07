@@ -1,5 +1,20 @@
 export type UUID = string;
 
+export type FloorplanSourceType = "upload" | "drawn" | "generated" | "template";
+
+export type ProjectFloor = {
+  floor_id: UUID;
+  floor_index: number;
+  label: string;
+  source_type: FloorplanSourceType | null;
+  status: string;
+  is_main_floor: boolean;
+  template_id: string | null;
+  active_upload: UploadSummary | null;
+  latest_planner_run: PlannerRunSummary | null;
+  review_id: UUID | null;
+};
+
 export type Project = {
   project_id: UUID;
   status: string;
@@ -8,9 +23,75 @@ export type Project = {
   selected_proposal_id: UUID | null;
   selected_security_level: string | null;
   qualification: Qualification | null;
+  floor_count: number;
+  global_source_type: FloorplanSourceType | null;
+  main_floor_index: number;
+  floors: ProjectFloor[];
+  active_floor_id: UUID | null;
   active_upload: UploadSummary | null;
   latest_planner_run: PlannerRunSummary | null;
   available_artifacts: ArtifactSummary[];
+};
+
+export type TemplateRoomMetadata = {
+  room_type: string;
+  label: string;
+};
+
+export type TemplateCandidate = {
+  template_id: string;
+  label: string;
+  environment_counts: Record<string, number>;
+  match_quality: "exact" | "very_close" | "close" | string;
+  match_explanation: string;
+  rank: number;
+  preview_url: string | null;
+  variant_index?: number | null;
+  rooms_metadata?: Record<string, TemplateRoomMetadata> | null;
+};
+
+export type TemplateSearchResponse = {
+  candidates: TemplateCandidate[];
+  variants_expected: number;
+  variants_returned: number;
+  coverage_status: "full" | "partial" | "none" | string;
+};
+
+export type GeneratedFloorplanFormValues = {
+  dormitorios: number;
+  banos: number;
+  cocina: number;
+  living_comedor: number;
+  lavadero: number;
+  cochera: number;
+  oficina_escritorio: number;
+  otros: number;
+};
+
+export type GeneratedFloorplanSearchRequest = {
+  floor_profiles: GeneratedFloorplanFormValues[];
+};
+
+export type GeneratedFloorplanCandidate = {
+  candidate_id: UUID;
+  rank: number;
+  sample_id: string;
+  preview_url: string | null;
+  preview_urls: string[];
+  sample_floor_count: number;
+  environment_counts?: Record<string, number>;
+  environment_counts_by_floor?: Record<string, number>[];
+  match_quality: "exact" | "very_close" | "close";
+  match_explanation?: string;
+};
+
+export type GeneratedFloorplanSearchResponse = {
+  search_id: UUID;
+  limit: number;
+  total_candidates_found: number;
+  variants_returned: number;
+  coverage_status: "full" | "partial" | "similar" | "none";
+  candidates: GeneratedFloorplanCandidate[];
 };
 
 export type Qualification = {
@@ -25,6 +106,8 @@ export type UploadSummary = {
   validation_status: string;
   original_filename: string;
   file_size_bytes: number;
+  mime_type?: string | null;
+  source_url?: string | null;
   preview_url: string | null;
 };
 
@@ -66,6 +149,7 @@ export type ArtifactSummary = {
 export type Review = {
   review_id: UUID | null;
   project_id: UUID;
+  floor_id?: UUID | null;
   planner_run_id: UUID | null;
   floorplan_source: "drawn" | "detected" | string;
   status: string;
@@ -120,6 +204,18 @@ export type Risk = {
   risk_overlay_url: string | null;
   legend: Array<Record<string, unknown>>;
   details: string[];
+  floor_risks?: FloorRiskEntry[];
+};
+
+export type FloorRiskEntry = {
+  floor_id: UUID;
+  floor_index: number;
+  review_id: UUID;
+  artifact_id: UUID | null;
+  summary_text: string;
+  risk_overlay_url: string | null;
+  legend: Array<Record<string, unknown>>;
+  details: string[];
 };
 
 export type Proposal = {
@@ -147,6 +243,8 @@ export type ProposalDevice = {
   label?: string;
   cell?: number[];
   room_id?: string | null;
+  floor_id?: UUID | null;
+  floor_index?: number | null;
   reasons?: string[];
 };
 
