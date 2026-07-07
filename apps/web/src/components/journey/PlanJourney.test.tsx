@@ -11,11 +11,16 @@ const journeyApi = vi.hoisted(() => ({
   getPlannerRun: vi.fn(),
   getProject: vi.fn(),
   getReview: vi.fn(),
+  getFloorReview: vi.fn(),
+  saveFloorReviewMarkers: vi.fn(),
   listProposals: vi.fn(),
   saveReviewMarkers: vi.fn(),
   startPlannerRun: vi.fn(),
   trackEvent: vi.fn(),
   uploadFloorplan: vi.fn(),
+  uploadFloorplanForFloor: vi.fn(),
+  setupFloors: vi.fn(),
+  setGlobalFloorSource: vi.fn(),
 }));
 
 const router = vi.hoisted(() => ({
@@ -59,6 +64,24 @@ const baseProject: Project = {
     objective: "prevent_intrusion",
     city_area: "Lisbon",
   },
+  floor_count: 1,
+  global_source_type: "upload",
+  main_floor_index: 0,
+  floors: [
+    {
+      floor_id: "floor-0",
+      floor_index: 0,
+      label: "Planta baja",
+      source_type: "upload",
+      status: "pending_source",
+      is_main_floor: true,
+      template_id: null,
+      active_upload: null,
+      latest_planner_run: null,
+      review_id: null,
+    },
+  ],
+  active_floor_id: "floor-0",
   active_upload: null,
   latest_planner_run: null,
   available_artifacts: [],
@@ -67,6 +90,9 @@ const baseProject: Project = {
 const uploadedProject: Project = {
   ...baseProject,
   status: "review",
+  global_source_type: null,
+  floors: [],
+  active_floor_id: null,
   active_upload: {
     floorplan_upload_id: "upload-1",
     validation_status: "valid",
@@ -180,6 +206,27 @@ const reviewMissingRoomNames: Review = {
   },
 };
 
+const reviewPlanCheckRoomNameBlockers: Review = {
+  ...reviewMissingRoomNames,
+  validation: {
+    ...reviewMissingRoomNames.validation,
+    blocking_errors: [
+      "No room names",
+      "Planta baja still needs required room names before continuing.",
+      "Room name is required for room_1.",
+    ],
+    checklist: [
+      ...reviewMissingRoomNames.validation.checklist,
+      {
+        id: "room_names_project_unique",
+        label: "Unique room names across floors",
+        ok: true,
+        blocks_proposal: true,
+      },
+    ],
+  },
+};
+
 const reviewTwoMissingRoomNames: Review = {
   ...reviewReady,
   room_candidates: [
@@ -218,9 +265,86 @@ const reviewTwoMissingRoomNames: Review = {
   },
 };
 
+function roomNamingReviewForFloor(floorId: string, names: Array<string | null>): Review {
+  const candidates = reviewTwoMissingRoomNames.room_candidates.map((candidate, index) => ({
+    ...candidate,
+    name: names[index] ?? null,
+  }));
+  return {
+    ...reviewTwoMissingRoomNames,
+    review_id: `review-${floorId}`,
+    floor_id: floorId,
+    room_candidates: candidates,
+    room_names_json: candidates.map((candidate) => ({
+      room_key: candidate.room_key,
+      source: candidate.source,
+      raw_id: candidate.raw_id,
+      name: candidate.name ?? "",
+    })),
+    validation: {
+      blocking_errors: [],
+      warnings: [],
+      checklist: [],
+      field_errors: {},
+      approval_allowed: false,
+    },
+  };
+}
+
 const roomNamingProject: Project = {
   ...uploadedProject,
   current_step: "room-naming",
+};
+
+const multifloorRoomNamingProject: Project = {
+  ...uploadedProject,
+  floor_count: 2,
+  global_source_type: "template",
+  main_floor_index: 0,
+  active_floor_id: "floor-0",
+  current_step: "room-naming",
+  floors: [
+    {
+      floor_id: "floor-0",
+      floor_index: 0,
+      label: "Planta baja",
+      source_type: "template",
+      status: "ready_for_review",
+      is_main_floor: true,
+      template_id: "res-2bed-1bath-001",
+      active_upload: null,
+      latest_planner_run: {
+        planner_run_id: "run-floor-0",
+        status: "succeeded",
+        phase: "review",
+        progress: 1,
+        pipeline_version: "template",
+        error_code: null,
+        error_message: null,
+      },
+      review_id: "review-floor-0",
+    },
+    {
+      floor_id: "floor-1",
+      floor_index: 1,
+      label: "Planta 1",
+      source_type: "template",
+      status: "ready_for_review",
+      is_main_floor: false,
+      template_id: "res-2bed-1bath-001",
+      active_upload: null,
+      latest_planner_run: {
+        planner_run_id: "run-floor-1",
+        status: "succeeded",
+        phase: "review",
+        progress: 1,
+        pipeline_version: "template",
+        error_code: null,
+        error_message: null,
+      },
+      review_id: "review-floor-1",
+    },
+  ],
 };
 
 const assistedProposalProject: Project = {
@@ -320,40 +444,34 @@ describe("PlanJourney upload flow", () => {
     });
   });
 
-  it("shows a local preview when an image file is selected", async () => {
+  it("shows the single-floor upload form", async () => {
     journeyApi.getProject.mockResolvedValue(baseProject);
 
     render(<PlanJourney projectId="project-1" />);
 
-    const input = await screen.findByLabelText("Floorplan file");
-    expect(screen.getByText("Choose file")).toBeInTheDocument();
-    expect(screen.getByText("No file selected")).toBeInTheDocument();
-
-    const file = new File(["floorplan"], "floorplan.png", { type: "image/png" });
-    fireEvent.change(input, { target: { files: [file] } });
-
-    expect(screen.getByText("floorplan.png")).toBeInTheDocument();
-    const preview = await screen.findByRole("img", { name: "Selected floorplan" });
-    expect(preview).toHaveAttribute("src", "blob:floorplan-preview");
+    expect(await screen.findByLabelText("File for Planta baja")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Save Planta baja file" })).toBeInTheDocument();
   });
 
   it("continues directly to plan validation after upload", async () => {
-    journeyApi.getProject.mockResolvedValueOnce(baseProject).mockResolvedValueOnce(uploadedProject);
+    journeyApi.getProject
+      .mockResolvedValueOnce(baseProject)
+      .mockResolvedValueOnce(uploadedProject)
+      .mockResolvedValueOnce(uploadedProject);
     journeyApi.getReview.mockResolvedValue(reviewReady);
-    journeyApi.uploadFloorplan.mockResolvedValue(uploadedProject.active_upload);
-    journeyApi.startPlannerRun.mockResolvedValue(uploadedProject.latest_planner_run);
+    journeyApi.uploadFloorplanForFloor.mockResolvedValue(uploadedProject.active_upload);
 
     render(<PlanJourney projectId="project-1" />);
 
-    const input = await screen.findByLabelText("Floorplan file");
+    const input = await screen.findByLabelText("File for Planta baja");
     const file = new File(["floorplan"], "floorplan.png", { type: "image/png" });
     fireEvent.change(input, { target: { files: [file] } });
-    fireEvent.click(screen.getByText("Upload and continue"));
+    fireEvent.click(screen.getByText("Save Planta baja file"));
 
     expect(await screen.findByRole("heading", { level: 1, name: "Validate the detected plan" })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Confirm plan and continue" })).toBeInTheDocument();
     await waitFor(() =>
-      expect(journeyApi.startPlannerRun).toHaveBeenCalledWith("project-1", "upload-1", {
+      expect(journeyApi.uploadFloorplanForFloor).toHaveBeenCalledWith("project-1", "floor-0", file, {
         actor: null,
         entryContext: "self_serve",
       }),
@@ -400,7 +518,7 @@ describe("PlanJourney upload flow", () => {
 
     render(<PlanJourney projectId="project-1" />);
 
-    expect(await screen.findByRole("heading", { level: 1, name: "Upload the floorplan" })).toBeInTheDocument();
+    expect(await screen.findByLabelText("File for Planta baja")).toBeInTheDocument();
     expect(screen.getByTestId("wizard-nav-qualification")).toBeEnabled();
     expect(screen.getByTestId("wizard-nav-upload")).toBeEnabled();
     expect(screen.getByTestId("wizard-nav-plan-validation")).toBeDisabled();
@@ -411,7 +529,7 @@ describe("PlanJourney upload flow", () => {
 
     render(<PlanJourney projectId="project-1" />);
 
-    expect(await screen.findByRole("dialog", { name: "Add a clear floorplan" })).toBeInTheDocument();
+    expect(await screen.findByRole("dialog", { name: /floorplan/i })).toBeInTheDocument();
     expect(journeyApi.trackEvent).toHaveBeenCalledWith(
       "wizard_help_opened",
       expect.objectContaining({
@@ -427,7 +545,7 @@ describe("PlanJourney upload flow", () => {
     fireEvent.click(screen.getByRole("button", { name: "Close example" }));
 
     await waitFor(() =>
-      expect(screen.queryByRole("dialog", { name: "Add a clear floorplan" })).not.toBeInTheDocument(),
+      expect(screen.queryByRole("dialog", { name: /floorplan/i })).not.toBeInTheDocument(),
     );
     expect(window.localStorage.getItem("floorplan2.visualGuidance.dismissed:project-1:upload")).toBe("true");
   });
@@ -440,12 +558,12 @@ describe("PlanJourney upload flow", () => {
 
     expect(await screen.findByRole("heading", { level: 1, name: "Upload the floorplan" })).toBeInTheDocument();
     await waitFor(() =>
-      expect(screen.queryByRole("dialog", { name: "Add a clear floorplan" })).not.toBeInTheDocument(),
+      expect(screen.queryByRole("dialog", { name: /floorplan/i })).not.toBeInTheDocument(),
     );
 
     fireEvent.click(screen.getByRole("button", { name: "View example" }));
 
-    expect(await screen.findByRole("dialog", { name: "Add a clear floorplan" })).toBeInTheDocument();
+    expect(await screen.findByRole("dialog", { name: /floorplan/i })).toBeInTheDocument();
     expect(journeyApi.trackEvent).toHaveBeenCalledWith(
       "wizard_help_opened",
       expect.objectContaining({
@@ -519,15 +637,17 @@ describe("PlanJourney upload flow", () => {
     expect(await screen.findByRole("heading", { level: 1, name: "Mark the main door" })).toBeInTheDocument();
   });
 
-  it("does not show room-name blockers on plan validation", async () => {
+  it("does not show or block on room-name validation during plan validation", async () => {
     journeyApi.getProject.mockResolvedValue(uploadedProject);
-    journeyApi.getReview.mockResolvedValue(reviewMissingRoomNames);
-    journeyApi.saveReviewMarkers.mockResolvedValue(reviewMissingRoomNames);
+    journeyApi.getReview.mockResolvedValue(reviewPlanCheckRoomNameBlockers);
+    journeyApi.saveReviewMarkers.mockResolvedValue(reviewPlanCheckRoomNameBlockers);
 
     render(<PlanJourney projectId="project-1" />);
 
     expect(await screen.findByRole("heading", { level: 1, name: "Validate the detected plan" })).toBeInTheDocument();
     expect(screen.getByText("No blocking plan problems")).toBeInTheDocument();
+    expect(screen.queryByText("No room names")).not.toBeInTheDocument();
+    expect(screen.queryByText("Planta baja still needs required room names before continuing.")).not.toBeInTheDocument();
     expect(screen.queryByText("Room name is required for room_1.")).not.toBeInTheDocument();
     expect(screen.queryByText("Required room names")).not.toBeInTheDocument();
 
@@ -536,6 +656,18 @@ describe("PlanJourney upload flow", () => {
     fireEvent.click(continueButton);
 
     expect(await screen.findByRole("heading", { level: 1, name: "Name the rooms" })).toBeInTheDocument();
+    expect(journeyApi.saveReviewMarkers).toHaveBeenNthCalledWith(
+      1,
+      "project-1",
+      { current_step: "plan-validation", struct_patch_json: [] },
+      { actor: null, entryContext: "self_serve" },
+    );
+    expect(journeyApi.saveReviewMarkers).toHaveBeenNthCalledWith(
+      2,
+      "project-1",
+      { current_step: "room-naming", struct_patch_json: [] },
+      { actor: null, entryContext: "self_serve" },
+    );
   });
 
   it("shows required room-name errors in the room names step without using examples as values", async () => {
@@ -671,5 +803,394 @@ describe("PlanJourney upload flow", () => {
     expect(journeyApi.createCheckoutSession).not.toHaveBeenCalled();
     expect(await screen.findByText(/Checkout link ready:/)).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Copy link" })).toBeInTheDocument();
+  });
+
+  it("loads room naming through floor-scoped review APIs for multifloor projects", async () => {
+    const floorReview = {
+      ...reviewReady,
+      review_id: "review-floor-0",
+      floor_id: "floor-0",
+      artifacts: {
+        ...reviewReady.artifacts,
+        review_bundle_url: "/storage/review/floor-0-bundle.json",
+        review_preview_url: "/storage/review/floor-0-preview.png",
+      },
+    };
+    journeyApi.getProject.mockResolvedValue(multifloorRoomNamingProject);
+    journeyApi.getFloorReview.mockImplementation(async (_projectId, floorId) => ({
+      ...floorReview,
+      floor_id: floorId,
+      review_id: `review-${floorId}`,
+    }));
+
+    global.fetch = vi.fn().mockResolvedValue({
+      ok: true,
+      json: async () => ({
+        version: 1,
+        grid_shape: [3, 4],
+        cell_size_m: 0.05,
+        struct_encoding: {},
+        struct: [
+          [0, 0, 0, 0],
+          [3, 4, 4, 1],
+          [0, 4, 4, 4],
+        ],
+        rooms: [
+          [0, 0, 0, 0],
+          [0, 1, 1, 0],
+          [0, 2, 2, 2],
+        ],
+        rooms_inferred: [
+          [0, 0, 0, 0],
+          [0, 0, 0, 0],
+          [0, 0, 0, 0],
+        ],
+      }),
+    }) as typeof fetch;
+
+    render(<PlanJourney projectId="project-1" />);
+
+    await waitFor(() =>
+      expect(journeyApi.getFloorReview).toHaveBeenCalledWith("project-1", "floor-0", {
+        actor: null,
+        entryContext: "self_serve",
+      }),
+    );
+    expect(journeyApi.getFloorReview).toHaveBeenCalledWith("project-1", "floor-1", {
+      actor: null,
+      entryContext: "self_serve",
+    });
+    expect(journeyApi.getReview).not.toHaveBeenCalled();
+    expect(await screen.findByRole("tab", { name: /Planta baja/i })).toBeInTheDocument();
+  });
+
+
+  it("guides multifloor room naming to the next incomplete floor", async () => {
+    const floor0Review = roomNamingReviewForFloor("floor-0", ["Living", "Kitchen"]);
+    const floor1Review = roomNamingReviewForFloor("floor-1", [null, null]);
+    journeyApi.getProject.mockResolvedValue(multifloorRoomNamingProject);
+    journeyApi.getFloorReview.mockImplementation(async (_projectId, floorId) =>
+      floorId === "floor-1" ? floor1Review : floor0Review,
+    );
+    journeyApi.saveFloorReviewMarkers.mockResolvedValue(floor0Review);
+
+    render(<PlanJourney projectId="project-1" />);
+
+    const nextFloorButton = await screen.findByRole("button", { name: "Save and go to Planta 1" });
+    await waitFor(() => expect(nextFloorButton).toBeEnabled());
+    fireEvent.click(nextFloorButton);
+
+    await waitFor(() =>
+      expect(journeyApi.saveFloorReviewMarkers).toHaveBeenCalledWith(
+        "project-1",
+        "floor-0",
+        expect.objectContaining({ current_step: "room-naming" }),
+        { actor: null, entryContext: "self_serve" },
+      ),
+    );
+    await waitFor(() =>
+      expect(screen.getByRole("tab", { name: /Planta 1/i })).toHaveAttribute("aria-selected", "true"),
+    );
+  });
+
+  it("blocks duplicate multifloor room names with floor labels", async () => {
+    const floor0Review = roomNamingReviewForFloor("floor-0", ["Living", "Kitchen"]);
+    const floor1Review = roomNamingReviewForFloor("floor-1", ["Living", "Bedroom"]);
+    journeyApi.getProject.mockResolvedValue(multifloorRoomNamingProject);
+    journeyApi.getFloorReview.mockImplementation(async (_projectId, floorId) =>
+      floorId === "floor-1" ? floor1Review : floor0Review,
+    );
+
+    render(<PlanJourney projectId="project-1" />);
+
+    expect(
+      await screen.findByText('Duplicate room name "Living" is used by Planta baja Area 1, Planta 1 Area 1.'),
+    ).toBeInTheDocument();
+    expect(screen.getByText("Room name must be unique across floors.")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Continue to main door" })).toBeDisabled();
+  });
+
+  it("reloads plan validation from the active floor planner run and review bundle", async () => {
+    const multifloorValidationProject: Project = {
+      ...uploadedProject,
+      status: "review",
+      floor_count: 2,
+      global_source_type: "upload",
+      main_floor_index: 0,
+      active_floor_id: "floor-0",
+      floors: [
+        {
+          floor_id: "floor-0",
+          floor_index: 0,
+          label: "Planta baja",
+          source_type: "upload",
+          status: "ready_for_review",
+          is_main_floor: true,
+          template_id: null,
+          active_upload: uploadedProject.active_upload,
+          latest_planner_run: {
+            planner_run_id: "run-floor-0",
+            status: "succeeded",
+            phase: "review",
+            progress: 1,
+            pipeline_version: "mvp",
+            error_code: null,
+            error_message: null,
+          },
+          review_id: "review-floor-0",
+        },
+        {
+          floor_id: "floor-1",
+          floor_index: 1,
+          label: "Planta 1",
+          source_type: "upload",
+          status: "ready_for_review",
+          is_main_floor: false,
+          template_id: null,
+          active_upload: {
+            floorplan_upload_id: "upload-floor-1",
+            validation_status: "valid",
+            original_filename: "floor-1.png",
+            file_size_bytes: 128,
+            preview_url: "/storage/uploads/floor-1-preview.png",
+          },
+          latest_planner_run: {
+            planner_run_id: "run-floor-1",
+            status: "processing",
+            phase: "rasterizing",
+            progress: 0.4,
+            pipeline_version: "mvp",
+            error_code: null,
+            error_message: null,
+          },
+          review_id: "review-floor-1",
+        },
+      ],
+    };
+    const floor0Review = {
+      ...reviewReady,
+      review_id: "review-floor-0",
+      planner_run_id: "run-floor-0",
+      artifacts: {
+        ...reviewReady.artifacts,
+        review_bundle_url: "/storage/review/floor-0-bundle.json",
+        review_preview_url: "/storage/review/floor-0-preview.png",
+      },
+    };
+    const floor1Review = {
+      ...reviewReady,
+      review_id: "review-floor-1",
+      planner_run_id: "run-floor-1",
+      artifacts: {
+        ...reviewReady.artifacts,
+        review_bundle_url: "/storage/review/floor-1-bundle.json",
+        review_preview_url: "/storage/review/floor-1-preview.png",
+      },
+    };
+
+    journeyApi.getProject.mockResolvedValue(multifloorValidationProject);
+    journeyApi.getFloorReview.mockImplementation(async (_projectId, floorId) =>
+      floorId === "floor-1" ? floor1Review : floor0Review,
+    );
+    journeyApi.getPlannerRun.mockResolvedValue({
+      planner_run_id: "run-floor-1",
+      project_id: "project-1",
+      status: "succeeded",
+      phase: "completed",
+      progress: 1,
+      error_code: null,
+      error_message: null,
+      started_at: "2026-06-09T00:00:00Z",
+      finished_at: "2026-06-09T00:00:02Z",
+      artifacts: [],
+    });
+
+    global.fetch = vi.fn().mockImplementation(async (url: string) => ({
+      ok: true,
+      json: async () => ({
+        version: 1,
+        grid_shape: [3, 4],
+        cell_size_m: 0.05,
+        struct_encoding: {},
+        struct: String(url).includes("floor-1")
+          ? [
+              [0, 0, 0, 0],
+              [0, 4, 4, 0],
+              [0, 4, 4, 0],
+            ]
+          : [
+              [0, 0, 0, 0],
+              [3, 4, 4, 1],
+              [0, 4, 4, 4],
+            ],
+        rooms: [],
+        rooms_inferred: [],
+      }),
+    })) as typeof fetch;
+
+    render(<PlanJourney projectId="project-1" />);
+
+    await waitFor(() =>
+      expect(journeyApi.getFloorReview).toHaveBeenCalledWith(
+        "project-1",
+        "floor-0",
+        { actor: null, entryContext: "self_serve" },
+        "plan-validation",
+      ),
+    );
+
+    expect(screen.getByLabelText("Detected floorplan")).toBeInTheDocument();
+    expect(screen.queryByRole("img", { name: "Roboflow result preview" })).not.toBeInTheDocument();
+    expect(screen.queryByText("Roboflow result")).not.toBeInTheDocument();
+    const originalPreview = await screen.findByRole("img", { name: "Uploaded floorplan reference" });
+    expect(originalPreview).toHaveAttribute("src", expect.stringContaining("/storage/uploads/floorplan-preview.png"));
+
+    fireEvent.click(screen.getByRole("tab", { name: /Planta 1/i }));
+
+    await waitFor(() =>
+      expect(journeyApi.getPlannerRun).toHaveBeenCalledWith("run-floor-1", {
+        actor: null,
+        entryContext: "self_serve",
+      }),
+    );
+    await waitFor(() =>
+      expect(journeyApi.getFloorReview).toHaveBeenCalledWith(
+        "project-1",
+        "floor-1",
+        { actor: null, entryContext: "self_serve" },
+        "plan-validation",
+      ),
+    );
+  });
+
+
+
+  it("blocks main-door placement when Planta baja has no door cells", async () => {
+    const mainEntryProject: Project = {
+      ...multifloorRoomNamingProject,
+      current_step: "main-entry",
+    };
+    const mainReview: Review = {
+      ...reviewReady,
+      floor_id: "floor-0",
+      artifacts: {
+        ...reviewReady.artifacts,
+        review_bundle_url: "/storage/review/no-door-bundle.json",
+      },
+    };
+    journeyApi.getProject.mockResolvedValue(mainEntryProject);
+    journeyApi.getFloorReview.mockResolvedValue(mainReview);
+    global.fetch = vi.fn().mockResolvedValue({
+      ok: true,
+      json: async () => ({
+        version: 1,
+        grid_shape: [3, 4],
+        cell_size_m: 0.05,
+        struct_encoding: {},
+        struct: [
+          [0, 0, 0, 0],
+          [0, 4, 4, 1],
+          [0, 4, 4, 4],
+        ],
+        rooms: [],
+        rooms_inferred: [],
+      }),
+    }) as typeof fetch;
+
+    render(<PlanJourney projectId="project-1" />);
+
+    expect(
+      await screen.findByText("Planta baja needs at least one door before continuing. Mark a door in Plan Check."),
+    ).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Back to Plan Check" }));
+    expect(await screen.findByRole("heading", { level: 1, name: "Validate the detected plan" })).toBeInTheDocument();
+  });
+
+
+  it("shows edit-only validation for drawn multifloor projects", async () => {
+    const drawnValidationProject: Project = {
+      ...uploadedProject,
+      status: "review",
+      floor_count: 2,
+      global_source_type: "drawn",
+      latest_planner_run: null,
+      active_floor_id: "floor-0",
+      floors: [
+        {
+          floor_id: "floor-0",
+          floor_index: 0,
+          label: "Planta baja",
+          source_type: "drawn",
+          status: "ready_for_review",
+          is_main_floor: true,
+          template_id: null,
+          active_upload: null,
+          latest_planner_run: {
+            planner_run_id: "run-floor-0",
+            status: "succeeded",
+            phase: "completed",
+            progress: 1,
+            pipeline_version: "drawn",
+            error_code: null,
+            error_message: null,
+          },
+          review_id: "review-floor-0",
+        },
+        {
+          floor_id: "floor-1",
+          floor_index: 1,
+          label: "Planta 1",
+          source_type: "drawn",
+          status: "ready_for_review",
+          is_main_floor: false,
+          template_id: null,
+          active_upload: null,
+          latest_planner_run: {
+            planner_run_id: "run-floor-1",
+            status: "succeeded",
+            phase: "completed",
+            progress: 1,
+            pipeline_version: "drawn",
+            error_code: null,
+            error_message: null,
+          },
+          review_id: "review-floor-1",
+        },
+      ],
+    };
+    const drawnReview = {
+      ...reviewReady,
+      floorplan_source: "drawn",
+      artifacts: {
+        ...reviewReady.artifacts,
+        review_bundle_url: "/storage/review/floor-0-bundle.json",
+      },
+    };
+
+    journeyApi.getProject.mockResolvedValue(drawnValidationProject);
+    journeyApi.getFloorReview.mockResolvedValue(drawnReview);
+    global.fetch = vi.fn().mockResolvedValue({
+      ok: true,
+      json: async () => ({
+        version: 1,
+        grid_shape: [3, 4],
+        cell_size_m: 0.05,
+        struct_encoding: {},
+        struct: [
+          [0, 0, 0, 0],
+          [3, 4, 4, 1],
+          [0, 4, 4, 4],
+        ],
+        rooms: [],
+        rooms_inferred: [],
+      }),
+    }) as typeof fetch;
+
+    render(<PlanJourney projectId="project-1" />);
+
+    expect(await screen.findByRole("heading", { level: 2, name: "Check your drawn floorplan" })).toBeInTheDocument();
+    expect(screen.getByText("Does your drawn plan match this floor?")).toBeInTheDocument();
+    expect(screen.queryByText("Draw your home step by step")).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Adjust drawn plan" })).toBeInTheDocument();
   });
 });
