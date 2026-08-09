@@ -27,12 +27,19 @@ assert api_env["ADMIN_API_TOKEN"].get("generateValue") is True
 assert api_env["ARTIFACT_ACCESS_SECRET"].get("generateValue") is True
 assert api_env["DATABASE_URL"].get("fromDatabase", {}).get("name") == "floorplan2-preview-db"
 assert web_env["NEXT_PUBLIC_API_BASE_URL"].get("value") == "/api"
-assert web_env["API_UPSTREAM_HOST"].get("fromService", {}).get("name") == "floorplan2-preview-api"
-assert web_env["API_UPSTREAM_HOST"]["fromService"].get("envVarKey") == "RENDER_EXTERNAL_HOSTNAME"
-assert web_env["API_UPSTREAM_PROTOCOL"].get("value") == "https"
+assert web_env["API_UPSTREAM_HOST"].get("value") == "127.0.0.1:8000"
+assert web_env["API_UPSTREAM_PROTOCOL"].get("value") == "http"
+assert web_env["APP_ENV"].get("value") == "preview"
+assert web_env["PAYMENT_PROVIDER"].get("value") == "manual"
+assert web_env["EMAIL_PROVIDER"].get("value") == "logging"
+assert web_env["ASSISTANT_ENABLED"].get("value") == "false"
+assert web_env["RUN_MIGRATIONS"].get("value") == "false"
+assert web_env["ADMIN_API_TOKEN"].get("generateValue") is True
+assert web_env["ARTIFACT_ACCESS_SECRET"].get("generateValue") is True
+assert web_env["DATABASE_URL"].get("fromDatabase", {}).get("name") == "floorplan2-preview-db"
 
 serialized = path.read_text().lower()
 for forbidden in ("stripe_secret", "openai_api", "smtp_password", "roboflow_api"):
     assert forbidden not in serialized, f"preview blueprint must not request {forbidden}"
 
-print("Preview blueprint validation passed: 2 free services, 1 isolated free database, no production integrations.")
+print("Preview blueprint validation passed: embedded web API, 2 free services, 1 isolated free database, no production integrations.")
