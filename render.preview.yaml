@@ -1,0 +1,66 @@
+# Dedicated non-production blueprint. Create this file as a custom-path Render
+# Blueprint only after approving public resource creation. It intentionally does
+# not alter the legacy root render.yaml service.
+services:
+  - type: web
+    name: floorplan2-preview-api
+    runtime: docker
+    plan: free
+    region: frankfurt
+    dockerfilePath: ./apps/api/Dockerfile
+    dockerContext: .
+    autoDeployTrigger: "off"
+    healthCheckPath: /health
+    envVars:
+      - key: APP_ENV
+        value: preview
+      - key: DATABASE_URL
+        fromDatabase:
+          name: floorplan2-preview-db
+          property: connectionString
+      - key: RUN_MIGRATIONS
+        value: "true"
+      - key: STORAGE_PROVIDER
+        value: local
+      - key: LOCAL_STORAGE_ROOT
+        value: /tmp/floorplan-storage
+      - key: APP_WORKSPACES_ROOT
+        value: /tmp/floorplan-workspaces
+      - key: PAYMENT_PROVIDER
+        value: manual
+      - key: EMAIL_PROVIDER
+        value: logging
+      - key: ASSISTANT_ENABLED
+        value: "false"
+      - key: ADMIN_API_TOKEN
+        generateValue: true
+      - key: ARTIFACT_ACCESS_SECRET
+        generateValue: true
+
+  - type: web
+    name: floorplan2-preview-web
+    runtime: docker
+    plan: free
+    region: frankfurt
+    dockerfilePath: ./apps/web/Dockerfile
+    dockerContext: .
+    autoDeployTrigger: "off"
+    healthCheckPath: /cliente-final
+    envVars:
+      - key: NEXT_PUBLIC_API_BASE_URL
+        value: /api
+      - key: API_UPSTREAM_HOST
+        fromService:
+          type: web
+          name: floorplan2-preview-api
+          envVarKey: RENDER_EXTERNAL_HOSTNAME
+      - key: API_UPSTREAM_PROTOCOL
+        value: https
+
+databases:
+  - name: floorplan2-preview-db
+    plan: free
+    region: frankfurt
+    databaseName: floorplan_preview
+    user: floorplan_preview
+    ipAllowList: []
