@@ -1,0 +1,46 @@
+name: Independent Review Gate
+
+on:
+  # Load this workflow from the trusted default branch. Never execute PR code.
+  pull_request_target:
+    types: [opened, synchronize, reopened, ready_for_review]
+  pull_request_review:
+    types: [submitted, dismissed]
+
+permissions:
+  contents: read
+  pull-requests: read
+
+jobs:
+  independent_review:
+    name: independent-review
+    if: github.event.pull_request.draft == false
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Check out the trusted pull-request base
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          ref: ${{ github.event.pull_request.base.sha }}
+          persist-credentials: false
+
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5
+        with:
+          python-version: "3.11"
+
+      - name: Require a current-head independent approval
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: >-
+          python scripts/validate_independent_review.py
+          --event "$GITHUB_EVENT_PATH"
+          --output "$RUNNER_TEMP/independent-review-gate.json"
+
+      - name: Publish independent-review evidence
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: independent-review-gate-${{ github.event.pull_request.number }}-${{ github.run_id }}
+          path: ${{ runner.temp }}/independent-review-gate.json
+          if-no-files-found: error
+          retention-days: 14
