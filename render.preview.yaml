@@ -55,6 +55,16 @@ services:
         value: http
       - key: APP_ENV
         value: preview
+      - key: SENTRY_DSN
+        sync: false
+      - key: NEXT_PUBLIC_SENTRY_DSN
+        sync: false
+      - key: SENTRY_ENVIRONMENT
+        value: preview
+      - key: NEXT_PUBLIC_SENTRY_ENVIRONMENT
+        value: preview
+      - key: SENTRY_CONTROLLED_PROBE
+        value: "off"
       - key: DATABASE_URL
         fromDatabase:
           name: floorplan2-preview-db
